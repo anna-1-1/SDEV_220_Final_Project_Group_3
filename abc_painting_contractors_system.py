@@ -36,6 +36,19 @@ def customerManagementMenu():
 
     return customerChoice
 
+#Estimate management options
+def estimateManagementMenu():
+    print("Please choose an option from the following menu.")
+    print("0. Create painting estimates")
+    print("1. Calculate labor costs")
+    print("2. Calculate material costs")
+    print("3. Calculate total project costs")
+    print("999. Quit menu")
+
+    estimateChoice = int(input("Which option would you like? "))
+
+    return estimateChoice
+
 #add new customers function
 def addNewCustomer(customerCount):
     firstNameInput = input("What is the customer's first name? ")
@@ -52,8 +65,8 @@ def addNewCustomer(customerCount):
 
 
 #main program loop
-customerCount = 1000
-customerList = []
+customerCount = 1000 #used for customerID
+customerList = [] #holds customers
 while True:
     choice = mainMenu()
     match choice:
@@ -69,8 +82,23 @@ while True:
                     pass
                 case 999:
                     break
+                case _:
+                    print("Error")
         case 1:
-            pass
+            estimateChoice = estimateManagementMenu()
+            match estimateChoice:
+                case 0:
+                    pass
+                case 1:
+                    pass
+                case 2:
+                    pass
+                case 3:
+                    pass
+                case 999:
+                    break
+                case _:
+                    print("Error")
         case 2:
             pass
         case 3:
