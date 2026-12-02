@@ -311,47 +311,48 @@ def manageInvoices():
 customerCount = 1000 #used for customerID
 customerList = [] #holds customers
 invoiceList = [] #holds invoices
-while True:
-    choice = mainMenu()
-    match choice:
-        case 0:
-            customerChoice = customerManagementMenu()
-            match customerChoice:
-                case 0:
-                    addNewCustomer(customerCount)
-                    customerCount += 1
-                case 1:
-                    pass
-                case 2: 
-                    pass
-                case 999:
-                    break
-                case _:
-                    print("Error")
-        case 1:
-            estimateChoice = estimateManagementMenu()
-            match estimateChoice:
-                case 0:
-                    pass
-                case 1:
-                    pass
-                case 2:
-                    pass
-                case 3:
-                    pass
-                case 999:
-                    break
-                case _:
-                    print("Error")
-        case 2:
-            pass
-        case 3:
-            pass
-        case 4:
-            manageInvoices()
-        case 5:
-            pass
-        case 999:
-            break
-        case _:
-            print("Error")
+if __name__ == "__main__":
+    while True:
+        choice = mainMenu()
+        match choice:
+            case 0:
+                customerChoice = customerManagementMenu()
+                match customerChoice:
+                    case 0:
+                        addNewCustomer(customerCount)
+                        customerCount += 1
+                    case 1:
+                        pass
+                    case 2: 
+                        pass
+                    case 999:
+                        break
+                    case _:
+                        print("Error")
+            case 1:
+                estimateChoice = estimateManagementMenu()
+                match estimateChoice:
+                    case 0:
+                        pass
+                    case 1:
+                        pass
+                    case 2:
+                        pass
+                    case 3:
+                        pass
+                    case 999:
+                        break
+                    case _:
+                        print("Error")
+            case 2:
+                pass
+            case 3:
+                pass
+            case 4:
+                manageInvoices()
+            case 5:
+                pass
+            case 999:
+                break
+            case _:
+                print("Error")
