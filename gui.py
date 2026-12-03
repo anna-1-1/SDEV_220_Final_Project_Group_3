@@ -3,6 +3,10 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 import abc_painting_contractors_system as system
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import math
+
+# Employees assigned to the current estimate
+estimateEmployees = []
 
 # Main application window
 root = tk.Tk()
@@ -67,6 +71,7 @@ def clearContent():
         widget.destroy()
 
 
+
 # Dashboard
 def showDashboard():
     clearContent()
@@ -77,28 +82,154 @@ def showDashboard():
         font=("Arial", 24, "bold"),
         bg="#F4F6F9",
         fg="#20364E"
-    ).pack(pady=30)
+    ).pack(pady=(25, 10))
 
     tk.Label(
         contentFrame,
         text="Welcome to ABC Painting Contractors",
         font=("Arial", 14),
-        bg="#F4F6F9"
-    ).pack(pady=10)
+        bg="#F4F6F9",
+        fg="#526477"
+    ).pack(pady=(0, 20))
 
-    tk.Label(
-        contentFrame,
-        text=f"Total Customers: {len(system.customerList)}",
-        font=("Arial", 16),
-        bg="#F4F6F9"
-    ).pack(pady=15)
+    # Calculate dashboard statistics
+    totalCustomers = len(system.customerList)
+    totalInvoices = len(system.invoiceList)
 
-    tk.Label(
+    paidInvoices = sum(
+        1 for invoice in system.invoiceList
+        if invoice.paymentStatus == "Paid"
+    )
+
+    unpaidInvoices = sum(
+        1 for invoice in system.invoiceList
+        if invoice.paymentStatus == "Unpaid"
+    )
+
+    partiallyPaid = sum(
+        1 for invoice in system.invoiceList
+        if invoice.paymentStatus == "Partially Paid"
+    )
+
+    totalInvoiced = sum(
+        invoice.total for invoice in system.invoiceList
+    )
+
+    # Statistics container
+    statsFrame = tk.Frame(
         contentFrame,
-        text=f"Total Invoices: {len(system.invoiceList)}",
-        font=("Arial", 16),
         bg="#F4F6F9"
-    ).pack(pady=15)
+    )
+    statsFrame.pack(
+        fill="x",
+        padx=30,
+        pady=15
+    )
+
+    for column in range(2):
+        statsFrame.columnconfigure(column, weight=1)
+
+    # Create statistic cards
+    def createCard(title, value, color, row, column):
+        card = tk.Frame(
+            statsFrame,
+            bg="white",
+            highlightbackground="#DCE2E8",
+            highlightthickness=1
+        )
+
+        card.grid(
+            row=row,
+            column=column,
+            padx=10,
+            pady=10,
+            sticky="nsew"
+        )
+
+        tk.Frame(
+            card,
+            bg=color,
+            height=5
+        ).pack(fill="x")
+
+        tk.Label(
+            card,
+            text=title,
+            font=("Arial", 12),
+            bg="white",
+            fg="#526477"
+        ).pack(pady=(15, 5))
+
+        tk.Label(
+            card,
+            text=value,
+            font=("Arial", 25, "bold"),
+            bg="white",
+            fg=color
+        ).pack(pady=(0, 20))
+
+    createCard(
+        "Total Customers",
+        totalCustomers,
+        "#20364E",
+        0, 0
+    )
+
+    createCard(
+        "Total Invoices",
+        totalInvoices,
+        "#20364E",
+        0, 1
+    )
+
+    createCard(
+        "Paid Invoices",
+        paidInvoices,
+        "#27845B",
+        1, 0
+    )
+
+    createCard(
+        "Unpaid Invoices",
+        unpaidInvoices,
+        "#A94442",
+        1, 1
+    )
+
+    createCard(
+        "Partially Paid",
+        partiallyPaid,
+        "#B7791F",
+        2, 0
+    )
+
+    createCard(
+        "Total Invoiced",
+        f"${totalInvoiced:,.2f}",
+        "#20364E",
+        2, 1
+    )
+
+    # Quick actions
+    actionFrame = tk.Frame(
+        contentFrame,
+        bg="#F4F6F9"
+    )
+    actionFrame.pack(pady=15)
+
+    ttk.Button(
+        actionFrame,
+        text="Add Customer",
+        command=showCustomers
+    ).pack(side="left", padx=10)
+
+    ttk.Button(
+        actionFrame,
+        text="Generate Invoice",
+        command=showInvoices
+    ).pack(side="left", padx=10)
+
+
 
 
 # Customer Management page
@@ -561,6 +692,299 @@ def showInvoices():
 
 
 
+# Estimate Management page
+def showEstimates():
+    clearContent()
+
+    tk.Label(
+        contentFrame,
+        text="Estimate Management",
+        font=("Arial", 24, "bold"),
+        bg="#F4F6F9",
+        fg="#20364E"
+    ).pack(pady=(20, 10))
+
+    # Employee information
+    employeeFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Employee Information",
+        padding=10
+    )
+    employeeFrame.pack(fill="x", padx=25, pady=5)
+
+    fields = [
+        "Employee ID",
+        "First Name",
+        "Last Name",
+        "Phone Number",
+        "Position",
+        "Hourly Pay Rate ($)"
+    ]
+
+    entries = {}
+
+    for index, field in enumerate(fields):
+        row = index // 2
+        column = (index % 2) * 2
+
+        ttk.Label(
+            employeeFrame,
+            text=field
+        ).grid(
+            row=row,
+            column=column,
+            padx=5,
+            pady=5,
+            sticky="w"
+        )
+
+        entry = ttk.Entry(employeeFrame, width=20)
+        entry.grid(
+            row=row,
+            column=column + 1,
+            padx=5,
+            pady=5,
+            sticky="ew"
+        )
+
+        entries[field] = entry
+
+    employeeFrame.columnconfigure(1, weight=1)
+    employeeFrame.columnconfigure(3, weight=1)
+
+    # Assigned employees table
+    tableFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Assigned Employees",
+        padding=10
+    )
+    tableFrame.pack(
+        fill="both",
+        expand=True,
+        padx=25,
+        pady=5
+    )
+
+    columns = (
+        "ID",
+        "Name",
+        "Position",
+        "Pay Rate"
+    )
+
+    employeeTable = ttk.Treeview(
+        tableFrame,
+        columns=columns,
+        show="headings",
+        height=4,
+        selectmode="browse"
+    )
+
+    for column in columns:
+        employeeTable.heading(column, text=column)
+        employeeTable.column(
+            column,
+            width=120,
+            anchor="center"
+        )
+
+    employeeTable.pack(fill="both", expand=True)
+
+    # Labor cost calculation
+    laborFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Labor Cost Calculation",
+        padding=10
+    )
+    laborFrame.pack(fill="x", padx=25, pady=10)
+
+    ttk.Label(
+        laborFrame,
+        text="Project Hours:"
+    ).grid(row=0, column=0, padx=5, pady=5)
+
+    hoursEntry = ttk.Entry(laborFrame, width=15)
+    hoursEntry.grid(row=0, column=1, padx=5, pady=5)
+
+    laborResult = tk.StringVar(value="Not calculated")
+
+    ttk.Label(
+        laborFrame,
+        text="Total Labor Cost:",
+        font=("Arial", 12, "bold")
+    ).grid(row=1, column=0, padx=5, pady=5)
+
+    ttk.Label(
+        laborFrame,
+        textvariable=laborResult,
+        font=("Arial", 16, "bold"),
+        foreground="#27845B"
+    ).grid(row=1, column=1, padx=5, pady=5)
+
+    # Refresh assigned employees
+    def refreshEmployees():
+        for item in employeeTable.get_children():
+            employeeTable.delete(item)
+
+        for employee in estimateEmployees:
+            employeeTable.insert(
+                "",
+                "end",
+                iid=str(employee.employeeID),
+                values=(
+                    employee.employeeID,
+                    f"{employee.firstName} {employee.lastName}",
+                    employee.position,
+                    f"${employee.payRate:.2f}"
+                )
+            )
+
+        laborResult.set("Not calculated")
+
+    # Add an employee to the current estimate
+    def addEmployee():
+        try:
+            employeeID = int(
+                entries["Employee ID"].get()
+            )
+
+            firstName = entries["First Name"].get().strip()
+            lastName = entries["Last Name"].get().strip()
+            phoneNum = entries["Phone Number"].get().strip()
+            position = entries["Position"].get().strip()
+
+            payRate = float(
+                entries["Hourly Pay Rate ($)"].get()
+            )
+
+            if employeeID <= 0:
+                raise ValueError("Enter a valid employee ID.")
+
+            if not all([
+                firstName,
+                lastName,
+                phoneNum,
+                position
+            ]):
+                raise ValueError("Complete all employee fields.")
+
+            if not math.isfinite(payRate) or payRate < 0:
+                raise ValueError("Enter a valid pay rate.")
+
+            if any(
+                employee.employeeID == employeeID
+                for employee in estimateEmployees
+            ):
+                raise ValueError("Employee ID already exists.")
+
+            # Use Dianna's existing Employee class
+            employee = system.Employee(
+                employeeID,
+                firstName,
+                lastName,
+                phoneNum,
+                position,
+                payRate
+            )
+
+            estimateEmployees.append(employee)
+
+            refreshEmployees()
+
+            for entry in entries.values():
+                entry.delete(0, tk.END)
+
+            messagebox.showinfo(
+                "Success",
+                "Employee added to the estimate."
+            )
+
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid Input",
+                str(error)
+            )
+
+    # Remove selected employee from the estimate
+    def removeEmployee():
+        selected = employeeTable.selection()
+
+        if not selected:
+            messagebox.showwarning(
+                "Selection Required",
+                "Select an employee first."
+            )
+            return
+
+        employeeID = int(selected[0])
+
+        estimateEmployees[:] = [
+            employee
+            for employee in estimateEmployees
+            if employee.employeeID != employeeID
+        ]
+
+        refreshEmployees()
+
+    # Use Dianna's existing labor cost function
+    def calculateLabor():
+        try:
+            if not estimateEmployees:
+                raise ValueError("Add at least one employee.")
+
+            hours = float(hoursEntry.get())
+
+            if not math.isfinite(hours) or hours <= 0:
+                raise ValueError("Enter valid project hours.")
+
+            total = system.calculateLaborCosts(
+                estimateEmployees,
+                hours
+            )
+
+            if not math.isfinite(total):
+                raise ValueError("Labor cost is too large.")
+
+            laborResult.set(f"${total:,.2f}")
+
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid Input",
+                str(error)
+            )
+
+    ttk.Button(
+        employeeFrame,
+        text="Add Employee",
+        command=addEmployee
+    ).grid(
+        row=3,
+        column=0,
+        columnspan=4,
+        pady=10
+    )
+
+    ttk.Button(
+        tableFrame,
+        text="Remove Selected Employee",
+        command=removeEmployee
+    ).pack(pady=5)
+
+    ttk.Button(
+        laborFrame,
+        text="Calculate Labor Costs",
+        command=calculateLabor
+    ).grid(row=0, column=2, padx=10)
+
+    hoursEntry.bind(
+        "<KeyRelease>",
+        lambda event: laborResult.set("Not calculated")
+    )
+
+    refreshEmployees()
+
+
+
 
 # Placeholder for other pages
 def showPage(pageName):
@@ -586,17 +1010,12 @@ def showPage(pageName):
 menuOptions = {
     "Dashboard": showDashboard,
     "Customer Management": showCustomers,
-    "Estimate Management": lambda: showPage(
-        "Estimate Management"
-    ),
+    "Estimate Management": showEstimates,
     "Job Scheduling": lambda: showPage(
         "Job Scheduling"
     ),
     "Materials Tracking": lambda: showPage(
         "Materials Tracking"
-    ),
-    "Invoice Generation": lambda: showPage(
-        "Invoice Generation"
     ),
     "Invoice Generation": showInvoices,
     "Generate Reports": lambda: showPage(
