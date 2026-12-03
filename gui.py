@@ -3,6 +3,10 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 import abc_painting_contractors_system as system
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import math
+
+# Employees assigned to the current estimate
+estimateEmployees = []
 
 # Main application window
 root = tk.Tk()
@@ -688,6 +692,299 @@ def showInvoices():
 
 
 
+# Estimate Management page
+def showEstimates():
+    clearContent()
+
+    tk.Label(
+        contentFrame,
+        text="Estimate Management",
+        font=("Arial", 24, "bold"),
+        bg="#F4F6F9",
+        fg="#20364E"
+    ).pack(pady=(20, 10))
+
+    # Employee information
+    employeeFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Employee Information",
+        padding=10
+    )
+    employeeFrame.pack(fill="x", padx=25, pady=5)
+
+    fields = [
+        "Employee ID",
+        "First Name",
+        "Last Name",
+        "Phone Number",
+        "Position",
+        "Hourly Pay Rate ($)"
+    ]
+
+    entries = {}
+
+    for index, field in enumerate(fields):
+        row = index // 2
+        column = (index % 2) * 2
+
+        ttk.Label(
+            employeeFrame,
+            text=field
+        ).grid(
+            row=row,
+            column=column,
+            padx=5,
+            pady=5,
+            sticky="w"
+        )
+
+        entry = ttk.Entry(employeeFrame, width=20)
+        entry.grid(
+            row=row,
+            column=column + 1,
+            padx=5,
+            pady=5,
+            sticky="ew"
+        )
+
+        entries[field] = entry
+
+    employeeFrame.columnconfigure(1, weight=1)
+    employeeFrame.columnconfigure(3, weight=1)
+
+    # Assigned employees table
+    tableFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Assigned Employees",
+        padding=10
+    )
+    tableFrame.pack(
+        fill="both",
+        expand=True,
+        padx=25,
+        pady=5
+    )
+
+    columns = (
+        "ID",
+        "Name",
+        "Position",
+        "Pay Rate"
+    )
+
+    employeeTable = ttk.Treeview(
+        tableFrame,
+        columns=columns,
+        show="headings",
+        height=4,
+        selectmode="browse"
+    )
+
+    for column in columns:
+        employeeTable.heading(column, text=column)
+        employeeTable.column(
+            column,
+            width=120,
+            anchor="center"
+        )
+
+    employeeTable.pack(fill="both", expand=True)
+
+    # Labor cost calculation
+    laborFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Labor Cost Calculation",
+        padding=10
+    )
+    laborFrame.pack(fill="x", padx=25, pady=10)
+
+    ttk.Label(
+        laborFrame,
+        text="Project Hours:"
+    ).grid(row=0, column=0, padx=5, pady=5)
+
+    hoursEntry = ttk.Entry(laborFrame, width=15)
+    hoursEntry.grid(row=0, column=1, padx=5, pady=5)
+
+    laborResult = tk.StringVar(value="Not calculated")
+
+    ttk.Label(
+        laborFrame,
+        text="Total Labor Cost:",
+        font=("Arial", 12, "bold")
+    ).grid(row=1, column=0, padx=5, pady=5)
+
+    ttk.Label(
+        laborFrame,
+        textvariable=laborResult,
+        font=("Arial", 16, "bold"),
+        foreground="#27845B"
+    ).grid(row=1, column=1, padx=5, pady=5)
+
+    # Refresh assigned employees
+    def refreshEmployees():
+        for item in employeeTable.get_children():
+            employeeTable.delete(item)
+
+        for employee in estimateEmployees:
+            employeeTable.insert(
+                "",
+                "end",
+                iid=str(employee.employeeID),
+                values=(
+                    employee.employeeID,
+                    f"{employee.firstName} {employee.lastName}",
+                    employee.position,
+                    f"${employee.payRate:.2f}"
+                )
+            )
+
+        laborResult.set("Not calculated")
+
+    # Add an employee to the current estimate
+    def addEmployee():
+        try:
+            employeeID = int(
+                entries["Employee ID"].get()
+            )
+
+            firstName = entries["First Name"].get().strip()
+            lastName = entries["Last Name"].get().strip()
+            phoneNum = entries["Phone Number"].get().strip()
+            position = entries["Position"].get().strip()
+
+            payRate = float(
+                entries["Hourly Pay Rate ($)"].get()
+            )
+
+            if employeeID <= 0:
+                raise ValueError("Enter a valid employee ID.")
+
+            if not all([
+                firstName,
+                lastName,
+                phoneNum,
+                position
+            ]):
+                raise ValueError("Complete all employee fields.")
+
+            if not math.isfinite(payRate) or payRate < 0:
+                raise ValueError("Enter a valid pay rate.")
+
+            if any(
+                employee.employeeID == employeeID
+                for employee in estimateEmployees
+            ):
+                raise ValueError("Employee ID already exists.")
+
+            # Use Dianna's existing Employee class
+            employee = system.Employee(
+                employeeID,
+                firstName,
+                lastName,
+                phoneNum,
+                position,
+                payRate
+            )
+
+            estimateEmployees.append(employee)
+
+            refreshEmployees()
+
+            for entry in entries.values():
+                entry.delete(0, tk.END)
+
+            messagebox.showinfo(
+                "Success",
+                "Employee added to the estimate."
+            )
+
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid Input",
+                str(error)
+            )
+
+    # Remove selected employee from the estimate
+    def removeEmployee():
+        selected = employeeTable.selection()
+
+        if not selected:
+            messagebox.showwarning(
+                "Selection Required",
+                "Select an employee first."
+            )
+            return
+
+        employeeID = int(selected[0])
+
+        estimateEmployees[:] = [
+            employee
+            for employee in estimateEmployees
+            if employee.employeeID != employeeID
+        ]
+
+        refreshEmployees()
+
+    # Use Dianna's existing labor cost function
+    def calculateLabor():
+        try:
+            if not estimateEmployees:
+                raise ValueError("Add at least one employee.")
+
+            hours = float(hoursEntry.get())
+
+            if not math.isfinite(hours) or hours <= 0:
+                raise ValueError("Enter valid project hours.")
+
+            total = system.calculateLaborCosts(
+                estimateEmployees,
+                hours
+            )
+
+            if not math.isfinite(total):
+                raise ValueError("Labor cost is too large.")
+
+            laborResult.set(f"${total:,.2f}")
+
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid Input",
+                str(error)
+            )
+
+    ttk.Button(
+        employeeFrame,
+        text="Add Employee",
+        command=addEmployee
+    ).grid(
+        row=3,
+        column=0,
+        columnspan=4,
+        pady=10
+    )
+
+    ttk.Button(
+        tableFrame,
+        text="Remove Selected Employee",
+        command=removeEmployee
+    ).pack(pady=5)
+
+    ttk.Button(
+        laborFrame,
+        text="Calculate Labor Costs",
+        command=calculateLabor
+    ).grid(row=0, column=2, padx=10)
+
+    hoursEntry.bind(
+        "<KeyRelease>",
+        lambda event: laborResult.set("Not calculated")
+    )
+
+    refreshEmployees()
+
+
+
 
 # Placeholder for other pages
 def showPage(pageName):
@@ -713,17 +1010,12 @@ def showPage(pageName):
 menuOptions = {
     "Dashboard": showDashboard,
     "Customer Management": showCustomers,
-    "Estimate Management": lambda: showPage(
-        "Estimate Management"
-    ),
+    "Estimate Management": showEstimates,
     "Job Scheduling": lambda: showPage(
         "Job Scheduling"
     ),
     "Materials Tracking": lambda: showPage(
         "Materials Tracking"
-    ),
-    "Invoice Generation": lambda: showPage(
-        "Invoice Generation"
     ),
     "Invoice Generation": showInvoices,
     "Generate Reports": lambda: showPage(
