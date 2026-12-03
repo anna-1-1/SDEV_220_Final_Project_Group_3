@@ -67,6 +67,7 @@ def clearContent():
         widget.destroy()
 
 
+
 # Dashboard
 def showDashboard():
     clearContent()
@@ -77,28 +78,154 @@ def showDashboard():
         font=("Arial", 24, "bold"),
         bg="#F4F6F9",
         fg="#20364E"
-    ).pack(pady=30)
+    ).pack(pady=(25, 10))
 
     tk.Label(
         contentFrame,
         text="Welcome to ABC Painting Contractors",
         font=("Arial", 14),
-        bg="#F4F6F9"
-    ).pack(pady=10)
+        bg="#F4F6F9",
+        fg="#526477"
+    ).pack(pady=(0, 20))
 
-    tk.Label(
-        contentFrame,
-        text=f"Total Customers: {len(system.customerList)}",
-        font=("Arial", 16),
-        bg="#F4F6F9"
-    ).pack(pady=15)
+    # Calculate dashboard statistics
+    totalCustomers = len(system.customerList)
+    totalInvoices = len(system.invoiceList)
 
-    tk.Label(
+    paidInvoices = sum(
+        1 for invoice in system.invoiceList
+        if invoice.paymentStatus == "Paid"
+    )
+
+    unpaidInvoices = sum(
+        1 for invoice in system.invoiceList
+        if invoice.paymentStatus == "Unpaid"
+    )
+
+    partiallyPaid = sum(
+        1 for invoice in system.invoiceList
+        if invoice.paymentStatus == "Partially Paid"
+    )
+
+    totalInvoiced = sum(
+        invoice.total for invoice in system.invoiceList
+    )
+
+    # Statistics container
+    statsFrame = tk.Frame(
         contentFrame,
-        text=f"Total Invoices: {len(system.invoiceList)}",
-        font=("Arial", 16),
         bg="#F4F6F9"
-    ).pack(pady=15)
+    )
+    statsFrame.pack(
+        fill="x",
+        padx=30,
+        pady=15
+    )
+
+    for column in range(2):
+        statsFrame.columnconfigure(column, weight=1)
+
+    # Create statistic cards
+    def createCard(title, value, color, row, column):
+        card = tk.Frame(
+            statsFrame,
+            bg="white",
+            highlightbackground="#DCE2E8",
+            highlightthickness=1
+        )
+
+        card.grid(
+            row=row,
+            column=column,
+            padx=10,
+            pady=10,
+            sticky="nsew"
+        )
+
+        tk.Frame(
+            card,
+            bg=color,
+            height=5
+        ).pack(fill="x")
+
+        tk.Label(
+            card,
+            text=title,
+            font=("Arial", 12),
+            bg="white",
+            fg="#526477"
+        ).pack(pady=(15, 5))
+
+        tk.Label(
+            card,
+            text=value,
+            font=("Arial", 25, "bold"),
+            bg="white",
+            fg=color
+        ).pack(pady=(0, 20))
+
+    createCard(
+        "Total Customers",
+        totalCustomers,
+        "#20364E",
+        0, 0
+    )
+
+    createCard(
+        "Total Invoices",
+        totalInvoices,
+        "#20364E",
+        0, 1
+    )
+
+    createCard(
+        "Paid Invoices",
+        paidInvoices,
+        "#27845B",
+        1, 0
+    )
+
+    createCard(
+        "Unpaid Invoices",
+        unpaidInvoices,
+        "#A94442",
+        1, 1
+    )
+
+    createCard(
+        "Partially Paid",
+        partiallyPaid,
+        "#B7791F",
+        2, 0
+    )
+
+    createCard(
+        "Total Invoiced",
+        f"${totalInvoiced:,.2f}",
+        "#20364E",
+        2, 1
+    )
+
+    # Quick actions
+    actionFrame = tk.Frame(
+        contentFrame,
+        bg="#F4F6F9"
+    )
+    actionFrame.pack(pady=15)
+
+    ttk.Button(
+        actionFrame,
+        text="Add Customer",
+        command=showCustomers
+    ).pack(side="left", padx=10)
+
+    ttk.Button(
+        actionFrame,
+        text="Generate Invoice",
+        command=showInvoices
+    ).pack(side="left", padx=10)
+
+
 
 
 # Customer Management page
