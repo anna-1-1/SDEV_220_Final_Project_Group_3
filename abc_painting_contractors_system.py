@@ -1,3 +1,4 @@
+#imports
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import date
 
@@ -23,6 +24,41 @@ class Invoice:
         self.total = subtotal + self.salesTax
         self.paymentStatus = "Unpaid"
 
+class Employee():
+    def __init__(self, employeeID, firstName, lastName, phoneNum, position, payRate):
+            self.employeeID = employeeID
+            self.firstName = firstName
+            self.lastName = lastName
+            self.phoneNum = phoneNum
+            self.position = position
+            self.payRate = payRate
+
+#Estimate Class definition
+class Estimate():
+    def __init__(self, estimateID, customerID, employeeList, numHours, materialList, taxRate):
+        self.estimateID = estimateID
+        self.customerID = customerID
+        self.estimateDate = date.today().isoformat()
+        self.laborCost = calculateLaborCosts(employeeList, numHours)
+        self.materialCost = calculateMaterialCosts(materialList)
+        subtotal = self.laborCost + self.materialCost
+        self.salesTax = calculateSalesTax(subtotal, taxRate)
+        self.totalCost = subtotal + self.salesTax
+
+#calculate labor costs
+def calculateLaborCosts(employeeList, numHours):
+    laborCost = 0.0
+    for employee in employeeList:
+        laborCost += employee.payRate *numHours
+    return laborCost
+
+#TODO: make material have cost attribute
+#calculate material costs
+def calculateMaterialCosts(materialList):
+    materialCost = 0.0
+    for material in materialList:
+        materialCost += material.cost * material.quantity
+    return materialCost
 
 #Main menu options
 def mainMenu():
