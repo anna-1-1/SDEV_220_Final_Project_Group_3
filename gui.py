@@ -39,6 +39,8 @@ trackedMaterials = []
 # Employees assigned to the current estimate
 estimateEmployees = []
 
+# Estimates created through the GUI
+createdEstimates = []
 
 # Main application window
 root = tk.Tk()
@@ -1189,6 +1191,7 @@ def showInvoices():
 
 
 
+
 # Estimate Management page
 def showEstimates():
     clearContent()
@@ -1201,16 +1204,46 @@ def showEstimates():
         fg="#20364E"
     ).pack(pady=(20, 10))
 
-    # Employee information
+    # Materials required for the current estimate
+    selectedMaterials = []
+
+    # Customer selection
+    customerFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Customer Selection",
+        padding=10
+    )
+    customerFrame.pack(fill="x", padx=25, pady=5)
+
+    customers = {
+        f"{c.customerID} - {c.firstName} {c.lastName}": c
+        for c in system.customerList
+    }
+
+    ttk.Label(
+        customerFrame,
+        text="Customer:"
+    ).pack(side="left", padx=5)
+
+    customerBox = ttk.Combobox(
+        customerFrame,
+        values=list(customers),
+        state="readonly"
+    )
+    customerBox.pack(
+        side="left", fill="x",
+        expand=True, padx=5
+    )
+
+    # Employee registration
     employeeFrame = ttk.LabelFrame(
         contentFrame,
-        text="Employee Information",
+        text="Employee Registration",
         padding=10
     )
     employeeFrame.pack(fill="x", padx=25, pady=5)
 
     fields = [
-        "Employee ID",
         "First Name",
         "Last Name",
         "Phone Number",
@@ -1228,20 +1261,14 @@ def showEstimates():
             employeeFrame,
             text=field
         ).grid(
-            row=row,
-            column=column,
-            padx=5,
-            pady=5,
-            sticky="w"
+            row=row, column=column,
+            padx=5, pady=5, sticky="w"
         )
 
         entry = ttk.Entry(employeeFrame, width=20)
         entry.grid(
-            row=row,
-            column=column + 1,
-            padx=5,
-            pady=5,
-            sticky="ew"
+            row=row, column=column + 1,
+            padx=5, pady=5, sticky="ew"
         )
 
         entries[field] = entry
@@ -1249,237 +1276,594 @@ def showEstimates():
     employeeFrame.columnconfigure(1, weight=1)
     employeeFrame.columnconfigure(3, weight=1)
 
-    # Assigned employees table
-    tableFrame = ttk.LabelFrame(
+    # Employee selection
+    assignedFrame = ttk.LabelFrame(
         contentFrame,
         text="Assigned Employees",
         padding=10
     )
-    tableFrame.pack(
-        fill="both",
-        expand=True,
-        padx=25,
-        pady=5
-    )
+    assignedFrame.pack(fill="x", padx=25, pady=5)
 
-    columns = (
-        "ID",
-        "Name",
-        "Position",
-        "Pay Rate"
+    employeeBox = ttk.Combobox(
+        assignedFrame,
+        state="readonly"
     )
+    employeeBox.pack(fill="x", pady=5)
 
     employeeTable = ttk.Treeview(
-        tableFrame,
-        columns=columns,
+        assignedFrame,
+        columns=("ID", "Name", "Position", "Rate"),
         show="headings",
         height=4,
         selectmode="browse"
     )
 
-    for column in columns:
+    for column in ("ID", "Name", "Position", "Rate"):
         employeeTable.heading(column, text=column)
         employeeTable.column(
-            column,
-            width=120,
-            anchor="center"
+            column, width=120, anchor="center"
         )
 
-    employeeTable.pack(fill="both", expand=True)
+    employeeTable.pack(fill="x", pady=5)
 
-    # Labor cost calculation
-    laborFrame = ttk.LabelFrame(
+    # Material selection
+    materialFrame = ttk.LabelFrame(
         contentFrame,
-        text="Labor Cost Calculation",
+        text="Required Materials",
         padding=10
     )
-    laborFrame.pack(fill="x", padx=25, pady=10)
+    materialFrame.pack(fill="x", padx=25, pady=5)
+
+    materials = {
+        f"{m.name} - ${m.cost:.2f} "
+        f"({m.quantity} available)": m
+        for m in trackedMaterials
+    }
 
     ttk.Label(
-        laborFrame,
+        materialFrame,
+        text="Material:"
+    ).grid(row=0, column=0, padx=5, pady=5)
+
+    materialBox = ttk.Combobox(
+        materialFrame,
+        values=list(materials),
+        state="readonly"
+    )
+    materialBox.grid(
+        row=0, column=1,
+        sticky="ew", padx=5, pady=5
+    )
+
+    ttk.Label(
+        materialFrame,
+        text="Quantity:"
+    ).grid(row=1, column=0, padx=5, pady=5)
+
+    quantityEntry = ttk.Entry(materialFrame)
+    quantityEntry.grid(
+        row=1, column=1,
+        sticky="ew", padx=5, pady=5
+    )
+
+    materialFrame.columnconfigure(1, weight=1)
+
+    materialTable = ttk.Treeview(
+        materialFrame,
+        columns=("Name", "Quantity", "Cost", "Total"),
+        show="headings",
+        height=4,
+        selectmode="browse"
+    )
+
+    for column in ("Name", "Quantity", "Cost", "Total"):
+        materialTable.heading(column, text=column)
+        materialTable.column(
+            column, width=120, anchor="center"
+        )
+
+    materialTable.grid(
+        row=3, column=0, columnspan=3,
+        sticky="ew", pady=5
+    )
+
+    # Project cost calculation
+    costFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Project Cost Calculation",
+        padding=10
+    )
+    costFrame.pack(fill="x", padx=25, pady=5)
+
+    ttk.Label(
+        costFrame,
         text="Project Hours:"
     ).grid(row=0, column=0, padx=5, pady=5)
 
-    hoursEntry = ttk.Entry(laborFrame, width=15)
+    hoursEntry = ttk.Entry(costFrame, width=15)
     hoursEntry.grid(row=0, column=1, padx=5, pady=5)
 
-    laborResult = tk.StringVar(value="Not calculated")
-
     ttk.Label(
-        laborFrame,
-        text="Total Labor Cost:",
-        font=("Arial", 12, "bold")
+        costFrame,
+        text="Sales Tax Rate (%):"
     ).grid(row=1, column=0, padx=5, pady=5)
 
-    ttk.Label(
-        laborFrame,
-        textvariable=laborResult,
-        font=("Arial", 16, "bold"),
-        foreground="#27845B"
-    ).grid(row=1, column=1, padx=5, pady=5)
+    taxEntry = ttk.Entry(costFrame, width=15)
+    taxEntry.grid(row=1, column=1, padx=5, pady=5)
+    taxEntry.insert(0, "7")
 
-    # Refresh assigned employees
-    def refreshEmployees():
-        for item in employeeTable.get_children():
-            employeeTable.delete(item)
+    resultNames = [
+        "Labor Cost",
+        "Material Cost",
+        "Subtotal",
+        "Sales Tax",
+        "Total Project Cost"
+    ]
 
-        for employee in estimateEmployees:
-            employeeTable.insert(
-                "",
-                "end",
-                iid=str(employee.employeeID),
-                values=(
-                    employee.employeeID,
-                    f"{employee.firstName} {employee.lastName}",
-                    employee.position,
-                    f"${employee.payRate:.2f}"
-                )
-            )
+    results = {}
 
-        laborResult.set("Not calculated")
+    for row, name in enumerate(resultNames, start=2):
+        results[name] = tk.StringVar(value="$0.00")
 
-    # Add an employee to the current estimate
-    def addEmployee():
+        ttk.Label(
+            costFrame,
+            text=name + ":",
+            font=("Arial", 11, "bold")
+        ).grid(
+            row=row, column=0,
+            sticky="w", padx=5, pady=5
+        )
+
+        ttk.Label(
+            costFrame,
+            textvariable=results[name],
+            foreground="#27845B",
+            font=("Arial", 12, "bold")
+        ).grid(
+            row=row, column=1,
+            sticky="w", padx=5, pady=5
+        )
+
+    # Saved estimates
+    savedFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Created Estimates",
+        padding=10
+    )
+    savedFrame.pack(fill="x", padx=25, pady=10)
+
+    estimateColumns = (
+        "ID", "Customer", "Date",
+        "Labor", "Materials", "Tax", "Total"
+    )
+
+    estimateTable = ttk.Treeview(
+        savedFrame,
+        columns=estimateColumns,
+        show="headings",
+        height=5
+    )
+
+    for column in estimateColumns:
+        estimateTable.heading(column, text=column)
+        estimateTable.column(
+            column, width=100, anchor="center"
+        )
+
+    estimateTable.pack(fill="x")
+
+    # Reset calculated results
+    def resetResults(event=None):
+        for variable in results.values():
+            variable.set("Not calculated")
+
+    # Refresh employee selection
+    def refreshEmployeeOptions():
+        employeeBox["values"] = [
+            f"{e.employeeID} - "
+            f"{e.firstName} {e.lastName}"
+            for e in system.employeeList
+        ]
+
+    # Register employee using existing class
+    def registerEmployee():
         try:
-            employeeID = int(
-                entries["Employee ID"].get()
-            )
-
             firstName = entries["First Name"].get().strip()
             lastName = entries["Last Name"].get().strip()
-            phoneNum = entries["Phone Number"].get().strip()
+            phone = entries["Phone Number"].get().strip()
             position = entries["Position"].get().strip()
 
-            payRate = float(
+            rate = float(
                 entries["Hourly Pay Rate ($)"].get()
             )
 
-            if employeeID <= 0:
-                raise ValueError("Enter a valid employee ID.")
-
             if not all([
-                firstName,
-                lastName,
-                phoneNum,
-                position
+                firstName, lastName, phone, position
             ]):
-                raise ValueError("Complete all employee fields.")
+                raise ValueError(
+                    "Complete all employee fields."
+                )
 
-            if not math.isfinite(payRate) or payRate < 0:
-                raise ValueError("Enter a valid pay rate.")
+            if not math.isfinite(rate) or rate < 0:
+                raise ValueError("Invalid pay rate.")
 
-            if any(
-                employee.employeeID == employeeID
-                for employee in estimateEmployees
-            ):
-                raise ValueError("Employee ID already exists.")
+            employeeID = max(
+                system.employeeCount,
+                max(
+                    (e.employeeID + 1
+                     for e in system.employeeList),
+                    default=1000
+                )
+            )
 
-            # Use Dianna's existing Employee class
             employee = system.Employee(
                 employeeID,
                 firstName,
                 lastName,
-                phoneNum,
+                phone,
                 position,
-                payRate
+                rate
             )
 
-            estimateEmployees.append(employee)
+            system.employeeList.append(employee)
+            system.employeeCount = employeeID + 1
 
-            refreshEmployees()
+            refreshEmployeeOptions()
 
             for entry in entries.values():
                 entry.delete(0, tk.END)
 
             messagebox.showinfo(
                 "Success",
-                "Employee added to the estimate."
+                "Employee registered successfully."
             )
 
         except ValueError as error:
             messagebox.showerror(
-                "Invalid Input",
-                str(error)
+                "Invalid Input", str(error)
             )
 
-    # Remove selected employee from the estimate
+    # Refresh assigned employee table
+    def refreshEmployees():
+        for item in employeeTable.get_children():
+            employeeTable.delete(item)
+
+        for employee in estimateEmployees:
+            employeeTable.insert(
+                "", "end",
+                iid=str(employee.employeeID),
+                values=(
+                    employee.employeeID,
+                    f"{employee.firstName} "
+                    f"{employee.lastName}",
+                    employee.position,
+                    f"${employee.payRate:.2f}"
+                )
+            )
+
+        resetResults()
+
+    # Assign employee to estimate
+    def assignEmployee():
+        try:
+            if not employeeBox.get():
+                raise ValueError("Select an employee.")
+
+            employeeID = int(
+                employeeBox.get().split(" - ", 1)[0]
+            )
+
+            employee = next(
+                (e for e in system.employeeList
+                 if e.employeeID == employeeID),
+                None
+            )
+
+            if employee is None:
+                raise ValueError("Employee not found.")
+
+            if any(
+                e.employeeID == employeeID
+                for e in estimateEmployees
+            ):
+                raise ValueError(
+                    "Employee already assigned."
+                )
+
+            estimateEmployees.append(employee)
+            refreshEmployees()
+
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid Input", str(error)
+            )
+
     def removeEmployee():
         selected = employeeTable.selection()
 
         if not selected:
             messagebox.showwarning(
                 "Selection Required",
-                "Select an employee first."
+                "Select an employee."
             )
             return
 
         employeeID = int(selected[0])
 
         estimateEmployees[:] = [
-            employee
-            for employee in estimateEmployees
-            if employee.employeeID != employeeID
+            e for e in estimateEmployees
+            if e.employeeID != employeeID
         ]
 
         refreshEmployees()
 
-    # Use Dianna's existing labor cost function
-    def calculateLabor():
-        try:
-            if not estimateEmployees:
-                raise ValueError("Add at least one employee.")
+    # Refresh required materials
+    def refreshMaterials():
+        for item in materialTable.get_children():
+            materialTable.delete(item)
 
-            hours = float(hoursEntry.get())
-
-            if not math.isfinite(hours) or hours <= 0:
-                raise ValueError("Enter valid project hours.")
-
-            total = system.calculateLaborCosts(
-                estimateEmployees,
-                hours
+        for index, material in enumerate(
+            selectedMaterials
+        ):
+            materialTable.insert(
+                "", "end",
+                iid=str(index),
+                values=(
+                    material.name,
+                    material.quantity,
+                    f"${material.cost:.2f}",
+                    f"${material.cost * material.quantity:.2f}"
+                )
             )
 
-            if not math.isfinite(total):
-                raise ValueError("Labor cost is too large.")
+        resetResults()
 
-            laborResult.set(f"${total:,.2f}")
+    # Add material to estimate
+    def addRequiredMaterial():
+        try:
+            material = materials.get(materialBox.get())
+
+            if material is None:
+                raise ValueError("Select a material.")
+
+            quantity = int(quantityEntry.get())
+
+            if quantity <= 0:
+                raise ValueError(
+                    "Quantity must be positive."
+                )
+
+            if quantity > material.quantity:
+                raise ValueError(
+                    "Insufficient inventory."
+                )
+
+            if any(
+                m.name == material.name
+                for m in selectedMaterials
+            ):
+                raise ValueError(
+                    "Material already added."
+                )
+
+            requiredMaterial = system.Material(
+                material.name,
+                quantity,
+                material.cost
+            )
+
+            selectedMaterials.append(requiredMaterial)
+
+            quantityEntry.delete(0, tk.END)
+            refreshMaterials()
 
         except ValueError as error:
             messagebox.showerror(
-                "Invalid Input",
-                str(error)
+                "Invalid Input", str(error)
             )
 
+    def removeRequiredMaterial():
+        selected = materialTable.selection()
+
+        if not selected:
+            messagebox.showwarning(
+                "Selection Required",
+                "Select a material."
+            )
+            return
+
+        selectedMaterials.pop(int(selected[0]))
+        refreshMaterials()
+
+    # Create estimate using the existing Estimate class
+    def buildEstimate():
+        customer = customers.get(customerBox.get())
+
+        if customer is None:
+            raise ValueError("Select a customer.")
+
+        if not estimateEmployees:
+            raise ValueError(
+                "Assign at least one employee."
+            )
+
+        hours = float(hoursEntry.get())
+        taxRate = Decimal(taxEntry.get())
+
+        if not math.isfinite(hours) or hours <= 0:
+            raise ValueError("Invalid project hours.")
+
+        if not taxRate.is_finite():
+            raise ValueError("Invalid tax rate.")
+
+        if not 0 <= taxRate <= 100:
+            raise ValueError(
+                "Tax rate must be between 0 and 100."
+            )
+
+        estimate = system.Estimate(
+            3000 + len(createdEstimates),
+            customer.customerID,
+            list(estimateEmployees),
+            hours,
+            list(selectedMaterials),
+            taxRate
+        )
+
+        return estimate
+
+    # Display calculated costs
+    def displayCosts(estimate):
+        subtotal = (
+            estimate.laborCost +
+            estimate.materialCost
+        )
+
+        results["Labor Cost"].set(
+            f"${estimate.laborCost:,.2f}"
+        )
+
+        results["Material Cost"].set(
+            f"${estimate.materialCost:,.2f}"
+        )
+
+        results["Subtotal"].set(
+            f"${subtotal:,.2f}"
+        )
+
+        results["Sales Tax"].set(
+            f"${estimate.salesTax:,.2f}"
+        )
+
+        results["Total Project Cost"].set(
+            f"${estimate.totalCost:,.2f}"
+        )
+
+    def calculateProject():
+        try:
+            estimate = buildEstimate()
+            displayCosts(estimate)
+
+        except (
+            ValueError, InvalidOperation,
+            TypeError, OverflowError
+        ) as error:
+            resetResults()
+            messagebox.showerror(
+                "Calculation Error", str(error)
+            )
+
+    # Refresh saved estimates
+    def refreshEstimates():
+        for item in estimateTable.get_children():
+            estimateTable.delete(item)
+
+        for estimate in createdEstimates:
+            estimateTable.insert(
+                "", "end",
+                values=(
+                    estimate.estimateID,
+                    estimate.customerID,
+                    estimate.estimateDate,
+                    f"${estimate.laborCost:,.2f}",
+                    f"${estimate.materialCost:,.2f}",
+                    f"${estimate.salesTax:,.2f}",
+                    f"${estimate.totalCost:,.2f}"
+                )
+            )
+
+    def createEstimate():
+        try:
+            estimate = buildEstimate()
+
+            createdEstimates.append(estimate)
+
+            displayCosts(estimate)
+            refreshEstimates()
+
+            messagebox.showinfo(
+                "Success",
+                f"Estimate {estimate.estimateID} "
+                "created successfully."
+            )
+
+        except (
+            ValueError, InvalidOperation,
+            TypeError, OverflowError
+        ) as error:
+            messagebox.showerror(
+                "Estimate Error", str(error)
+            )
+
+    # Employee buttons
     ttk.Button(
         employeeFrame,
-        text="Add Employee",
-        command=addEmployee
+        text="Register Employee",
+        command=registerEmployee
     ).grid(
-        row=3,
-        column=0,
-        columnspan=4,
-        pady=10
+        row=3, column=0,
+        columnspan=4, pady=10
     )
 
     ttk.Button(
-        tableFrame,
+        assignedFrame,
+        text="Assign Employee",
+        command=assignEmployee
+    ).pack(pady=5)
+
+    ttk.Button(
+        assignedFrame,
         text="Remove Selected Employee",
         command=removeEmployee
     ).pack(pady=5)
 
+    # Material buttons
     ttk.Button(
-        laborFrame,
-        text="Calculate Labor Costs",
-        command=calculateLabor
-    ).grid(row=0, column=2, padx=10)
+        materialFrame,
+        text="Add Material",
+        command=addRequiredMaterial
+    ).grid(row=2, column=1, pady=5)
 
-    hoursEntry.bind(
-        "<KeyRelease>",
-        lambda event: laborResult.set("Not calculated")
+    ttk.Button(
+        materialFrame,
+        text="Remove Selected Material",
+        command=removeRequiredMaterial
+    ).grid(
+        row=4, column=0,
+        columnspan=3, pady=5
     )
 
-    refreshEmployees()
+    # Calculation buttons
+    ttk.Button(
+        costFrame,
+        text="Calculate Project Costs",
+        command=calculateProject
+    ).grid(
+        row=7, column=0,
+        padx=5, pady=15
+    )
 
+    ttk.Button(
+        costFrame,
+        text="Create Estimate",
+        command=createEstimate
+    ).grid(
+        row=7, column=1,
+        padx=5, pady=15
+    )
+
+    hoursEntry.bind("<KeyRelease>", resetResults)
+    taxEntry.bind("<KeyRelease>", resetResults)
+    customerBox.bind(
+        "<<ComboboxSelected>>", resetResults
+    )
+
+    refreshEmployeeOptions()
+    refreshEmployees()
+    refreshMaterials()
+    refreshEstimates()
+
+    updateContentSize()
 
 
 
