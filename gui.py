@@ -1555,6 +1555,18 @@ def showJobs():
 
         entries[field] = entry
 
+    ttk.Label(
+        formFrame,
+        text="Unit Cost ($):"
+    ).grid(row=2, column=0, sticky="w", pady=5)
+
+    costEntry = ttk.Entry(formFrame, width=35)
+
+    costEntry.grid(
+        row=2, column=1, sticky="ew",
+        padx=10, pady=5
+    )
+
     formFrame.columnconfigure(1, weight=1)
 
     def nextJobID():
@@ -1800,13 +1812,26 @@ def showMaterials():
         text="Quantity:"
     ).grid(row=1, column=0, sticky="w", pady=5)
 
+
     quantityEntry = ttk.Entry(formFrame, width=35)
     quantityEntry.grid(
         row=1, column=1, sticky="ew",
         padx=10, pady=5
     )
 
+    ttk.Label(
+        formFrame,
+        text="Unit Cost ($):"
+    ).grid(row=2, column=0, sticky="w", pady=5)
+
+    costEntry = ttk.Entry(formFrame, width=35)
+    costEntry.grid(
+        row=2, column=1, sticky="ew",
+        padx=10, pady=5
+    )
+
     formFrame.columnconfigure(1, weight=1)
+
 
     # Inventory table
     tableFrame = ttk.LabelFrame(
@@ -1821,7 +1846,13 @@ def showMaterials():
         pady=10
     )
 
-    columns = ("name", "quantity", "status")
+    columns = (
+        "name",
+        "quantity",
+        "cost",
+        "value",
+        "status"
+    )
 
     materialTable = ttk.Treeview(
         tableFrame,
@@ -1834,13 +1865,21 @@ def showMaterials():
     materialTable.heading("name", text="Material Name")
     materialTable.heading("quantity", text="Quantity")
     materialTable.heading("status", text="Stock Status")
-
+    materialTable.heading("cost", text="Unit Cost")
+    materialTable.heading("value", text="Inventory Value")
     materialTable.column("name", width=220)
     materialTable.column(
         "quantity", width=120, anchor="center"
     )
     materialTable.column(
         "status", width=150, anchor="center"
+    )
+    materialTable.column(
+        "cost", width=100, anchor="center"
+    )
+
+    materialTable.column(
+        "value", width=120, anchor="center"
     )
 
     # Inventory status colors
@@ -1920,11 +1959,13 @@ def showMaterials():
                 "",
                 "end",
                 iid=str(index),
-                values=(
-                    material.name,
-                    material.quantity,
-                    status
-                ),
+            values=(
+                material.name,
+                material.quantity,
+                f"${material.cost:,.2f}",
+                f"${material.cost * material.quantity:,.2f}",
+                status
+            ),
                 tags=(tag,)
             )
 
@@ -1933,11 +1974,13 @@ def showMaterials():
             f"{len(trackedMaterials)}"
         )
 
+ 
     # Add a new material
     def addMaterial():
         try:
             name = nameEntry.get().strip()
             quantity = int(quantityEntry.get())
+            cost = float(costEntry.get())
 
             if not name:
                 raise ValueError(
@@ -1949,6 +1992,11 @@ def showMaterials():
                     "Quantity must be positive."
                 )
 
+            if not math.isfinite(cost) or cost < 0:
+                raise ValueError(
+                    "Enter a valid unit cost."
+                )
+
             if any(
                 material.name.lower() == name.lower()
                 for material in trackedMaterials
@@ -1957,10 +2005,11 @@ def showMaterials():
                     "Material already exists."
                 )
 
-            # Use the existing Material class
-            newMaterial = jobModule.Material(
+            # Use the updated Material class
+            newMaterial = system.Material(
                 name,
-                quantity
+                quantity,
+                cost
             )
 
             trackedMaterials.append(newMaterial)
@@ -1969,6 +2018,7 @@ def showMaterials():
 
             nameEntry.delete(0, tk.END)
             quantityEntry.delete(0, tk.END)
+            costEntry.delete(0, tk.END)
 
             messagebox.showinfo(
                 "Success",
@@ -1980,6 +2030,8 @@ def showMaterials():
                 "Invalid Input",
                 str(error)
             )
+
+
 
     # Record material usage
     def recordUsage():
@@ -2032,7 +2084,7 @@ def showMaterials():
         text="Add Material",
         command=addMaterial
     ).grid(
-        row=2,
+        row=3,
         column=0,
         columnspan=2,
         pady=15
