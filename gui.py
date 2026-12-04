@@ -1,13 +1,44 @@
-
 from dbm import error
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import abc_painting_contractors_system as system
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import math
+import importlib.util
+import io
+
+from pathlib import Path
+from contextlib import redirect_stdout
+from datetime import date
+
+
+# Load Job Scheduling and Materials Tracking module
+jobModulePath = Path(__file__).resolve().parent / (
+    "#Implement Job Scheduling.py"
+)
+
+jobModuleSpec = importlib.util.spec_from_file_location(
+    "job_scheduling",
+    jobModulePath
+)
+
+jobModule = importlib.util.module_from_spec(
+    jobModuleSpec
+)
+
+# Suppress demonstration output during import
+with redirect_stdout(io.StringIO()):
+    jobModuleSpec.loader.exec_module(jobModule)
+
+
+# GUI collections
+scheduledJobs = []
+trackedMaterials = []
+
 
 # Employees assigned to the current estimate
 estimateEmployees = []
+
 
 # Main application window
 root = tk.Tk()
@@ -1379,21 +1410,566 @@ def showPage(pageName):
     ).pack(pady=10)
 
 
+# Job Scheduling page
+def showJobs():
+    clearContent()
+
+    ttk.Label(
+        contentFrame,
+        text="Job Scheduling",
+        font=("Arial", 24, "bold")
+    ).pack(anchor="w", padx=20, pady=15)
+
+    formFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Schedule Painting Project",
+        padding=15
+    )
+
+    formFrame.pack(fill="x", padx=20, pady=10)
+
+    fields = [
+        "Job ID:",
+        "Project Name:",
+        "Painter:",
+        "Start Date (YYYY-MM-DD):",
+        "Completion Date (YYYY-MM-DD):"
+    ]
+
+    entries = {}
+
+    for row, field in enumerate(fields):
+        ttk.Label(
+            formFrame,
+            text=field
+        ).grid(
+            row=row,
+            column=0,
+            sticky="w",
+            padx=5,
+            pady=6
+        )
+
+        entry = ttk.Entry(formFrame, width=35)
+
+        entry.grid(
+            row=row,
+            column=1,
+            sticky="ew",
+            padx=5,
+            pady=6
+        )
+
+        entries[field] = entry
+
+    formFrame.columnconfigure(1, weight=1)
+
+    def nextJobID():
+        return max(
+            (job.job_id for job in scheduledJobs),
+            default=100
+        ) + 1
+
+    entries["Job ID:"].insert(
+        0, str(nextJobID())
+    )
+
+    entries["Start Date (YYYY-MM-DD):"].insert(
+        0, date.today().isoformat()
+    )
+
+    # Scheduled projects table
+    tableFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Scheduled Projects",
+        padding=10
+    )
+
+    tableFrame.pack(
+        fill="both",
+        expand=True,
+        padx=20,
+        pady=10
+    )
+
+    columns = (
+        "id",
+        "project",
+        "painter",
+        "start",
+        "completion"
+    )
+
+    jobTable = ttk.Treeview(
+        tableFrame,
+        columns=columns,
+        show="headings",
+        height=8
+    )
+
+    headings = [
+        ("id", "Job ID", 70),
+        ("project", "Project Name", 180),
+        ("painter", "Painter", 140),
+        ("start", "Start Date", 110),
+        ("completion", "Completion Date", 120)
+    ]
+
+    for column, heading, width in headings:
+        jobTable.heading(column, text=heading)
+
+        jobTable.column(
+            column,
+            width=width,
+            anchor="center"
+        )
+
+    jobCount = tk.StringVar()
+
+    ttk.Label(
+        tableFrame,
+        textvariable=jobCount
+    ).pack(side="bottom", anchor="w", pady=5)
+
+    jobScrollbar = ttk.Scrollbar(
+        tableFrame,
+        orient="vertical",
+        command=jobTable.yview
+    )
+
+    jobScrollbar.pack(side="right", fill="y")
+
+    jobTable.configure(
+        yscrollcommand=jobScrollbar.set
+    )
+
+    jobTable.pack(
+        side="left",
+        fill="both",
+        expand=True
+    )
+
+    def refreshJobTable():
+        for item in jobTable.get_children():
+            jobTable.delete(item)
+
+        for job in scheduledJobs:
+            jobTable.insert(
+                "",
+                "end",
+                values=(
+                    job.job_id,
+                    job.project_name,
+                    job.painter,
+                    job.start_date,
+                    job.completion_date
+                )
+            )
+
+        jobCount.set(
+            f"Total scheduled projects: "
+            f"{len(scheduledJobs)}"
+        )
+
+    def scheduleJob():
+        try:
+            jobID = int(
+                entries["Job ID:"].get()
+            )
+
+            projectName = entries[
+                "Project Name:"
+            ].get().strip()
+
+            painter = entries[
+                "Painter:"
+            ].get().strip()
+
+            startDate = date.fromisoformat(
+                entries[
+                    "Start Date (YYYY-MM-DD):"
+                ].get().strip()
+            )
+
+            completionDate = date.fromisoformat(
+                entries[
+                    "Completion Date (YYYY-MM-DD):"
+                ].get().strip()
+            )
+
+            if jobID <= 0:
+                raise ValueError(
+                    "Job ID must be positive."
+                )
+
+            if not projectName or not painter:
+                raise ValueError(
+                    "Please complete all fields."
+                )
+
+            if completionDate < startDate:
+                raise ValueError(
+                    "Completion date cannot be "
+                    "before the start date."
+                )
+
+            if any(
+                job.job_id == jobID
+                for job in scheduledJobs
+            ):
+                raise ValueError(
+                    "Job ID already exists."
+                )
+
+            # Use the existing PaintingJob class
+            newJob = jobModule.PaintingJob(
+                jobID,
+                projectName,
+                painter,
+                startDate.isoformat(),
+                completionDate.isoformat()
+            )
+
+            scheduledJobs.append(newJob)
+
+            refreshJobTable()
+
+            for entry in entries.values():
+                entry.delete(0, tk.END)
+
+            entries["Job ID:"].insert(
+                0, str(nextJobID())
+            )
+
+            entries[
+                "Start Date (YYYY-MM-DD):"
+            ].insert(
+                0, date.today().isoformat()
+            )
+
+            messagebox.showinfo(
+                "Success",
+                "Painting project scheduled successfully."
+            )
+
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid Input",
+                str(error)
+            )
+
+    ttk.Button(
+        formFrame,
+        text="Schedule Project",
+        command=scheduleJob
+    ).grid(
+        row=len(fields),
+        column=0,
+        columnspan=2,
+        pady=15
+    )
+
+    refreshJobTable()
+    updateContentSize()
+
+
+# Materials Tracking page
+def showMaterials():
+    clearContent()
+
+    ttk.Label(
+        contentFrame,
+        text="Materials Tracking",
+        font=("Arial", 24, "bold")
+    ).pack(anchor="w", padx=20, pady=15)
+
+    # Add material form
+    formFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Add Material",
+        padding=15
+    )
+    formFrame.pack(fill="x", padx=20, pady=10)
+
+    ttk.Label(
+        formFrame,
+        text="Material Name:"
+    ).grid(row=0, column=0, sticky="w", pady=5)
+
+    nameEntry = ttk.Entry(formFrame, width=35)
+    nameEntry.grid(
+        row=0, column=1, sticky="ew",
+        padx=10, pady=5
+    )
+
+    ttk.Label(
+        formFrame,
+        text="Quantity:"
+    ).grid(row=1, column=0, sticky="w", pady=5)
+
+    quantityEntry = ttk.Entry(formFrame, width=35)
+    quantityEntry.grid(
+        row=1, column=1, sticky="ew",
+        padx=10, pady=5
+    )
+
+    formFrame.columnconfigure(1, weight=1)
+
+    # Inventory table
+    tableFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Current Inventory",
+        padding=10
+    )
+    tableFrame.pack(
+        fill="both",
+        expand=True,
+        padx=20,
+        pady=10
+    )
+
+    columns = ("name", "quantity", "status")
+
+    materialTable = ttk.Treeview(
+        tableFrame,
+        columns=columns,
+        show="headings",
+        height=8,
+        selectmode="browse"
+    )
+
+    materialTable.heading("name", text="Material Name")
+    materialTable.heading("quantity", text="Quantity")
+    materialTable.heading("status", text="Stock Status")
+
+    materialTable.column("name", width=220)
+    materialTable.column(
+        "quantity", width=120, anchor="center"
+    )
+    materialTable.column(
+        "status", width=150, anchor="center"
+    )
+
+    # Inventory status colors
+    materialTable.tag_configure(
+        "available", background="#E4F4E8"
+    )
+    materialTable.tag_configure(
+        "low", background="#FFF4D6"
+    )
+    materialTable.tag_configure(
+        "empty", background="#FCE8E8"
+    )
+
+    inventoryCount = tk.StringVar()
+
+    # Material usage controls
+    usageFrame = ttk.LabelFrame(
+        tableFrame,
+        text="Record Material Usage",
+        padding=10
+    )
+    usageFrame.pack(
+        side="bottom", fill="x", pady=10
+    )
+
+    ttk.Label(
+        usageFrame,
+        text="Quantity Used:"
+    ).grid(row=0, column=0, padx=5, pady=5)
+
+    usageEntry = ttk.Entry(usageFrame, width=15)
+    usageEntry.grid(
+        row=0, column=1, padx=5, pady=5
+    )
+
+    ttk.Label(
+        tableFrame,
+        textvariable=inventoryCount
+    ).pack(side="bottom", anchor="w", pady=5)
+
+    materialScrollbar = ttk.Scrollbar(
+        tableFrame,
+        orient="vertical",
+        command=materialTable.yview
+    )
+    materialScrollbar.pack(side="right", fill="y")
+
+    materialTable.configure(
+        yscrollcommand=materialScrollbar.set
+    )
+
+    materialTable.pack(
+        side="left",
+        fill="both",
+        expand=True
+    )
+
+    def refreshMaterialTable():
+        for item in materialTable.get_children():
+            materialTable.delete(item)
+
+        for index, material in enumerate(trackedMaterials):
+
+            if material.quantity == 0:
+                status = "Out of Stock"
+                tag = "empty"
+
+            elif material.quantity <= 10:
+                status = "Low Stock"
+                tag = "low"
+
+            else:
+                status = "In Stock"
+                tag = "available"
+
+            materialTable.insert(
+                "",
+                "end",
+                iid=str(index),
+                values=(
+                    material.name,
+                    material.quantity,
+                    status
+                ),
+                tags=(tag,)
+            )
+
+        inventoryCount.set(
+            f"Total material types: "
+            f"{len(trackedMaterials)}"
+        )
+
+    # Add a new material
+    def addMaterial():
+        try:
+            name = nameEntry.get().strip()
+            quantity = int(quantityEntry.get())
+
+            if not name:
+                raise ValueError(
+                    "Material name is required."
+                )
+
+            if quantity <= 0:
+                raise ValueError(
+                    "Quantity must be positive."
+                )
+
+            if any(
+                material.name.lower() == name.lower()
+                for material in trackedMaterials
+            ):
+                raise ValueError(
+                    "Material already exists."
+                )
+
+            # Use the existing Material class
+            newMaterial = jobModule.Material(
+                name,
+                quantity
+            )
+
+            trackedMaterials.append(newMaterial)
+
+            refreshMaterialTable()
+
+            nameEntry.delete(0, tk.END)
+            quantityEntry.delete(0, tk.END)
+
+            messagebox.showinfo(
+                "Success",
+                "Material added successfully."
+            )
+
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid Input",
+                str(error)
+            )
+
+    # Record material usage
+    def recordUsage():
+        selected = materialTable.selection()
+
+        if not selected:
+            messagebox.showwarning(
+                "Selection Required",
+                "Please select a material."
+            )
+            return
+
+        try:
+            amount = int(usageEntry.get())
+
+            if amount <= 0:
+                raise ValueError(
+                    "Usage quantity must be positive."
+                )
+
+            material = trackedMaterials[
+                int(selected[0])
+            ]
+
+            if amount > material.quantity:
+                raise ValueError(
+                    "Insufficient inventory."
+                )
+
+            # Use Cecilia's existing method
+            with redirect_stdout(io.StringIO()):
+                material.use_material(amount)
+
+            refreshMaterialTable()
+            usageEntry.delete(0, tk.END)
+
+            messagebox.showinfo(
+                "Success",
+                "Material usage recorded successfully."
+            )
+
+        except ValueError as error:
+            messagebox.showerror(
+                "Invalid Input",
+                str(error)
+            )
+
+    ttk.Button(
+        formFrame,
+        text="Add Material",
+        command=addMaterial
+    ).grid(
+        row=2,
+        column=0,
+        columnspan=2,
+        pady=15
+    )
+
+    ttk.Button(
+        usageFrame,
+        text="Record Usage",
+        command=recordUsage
+    ).grid(
+        row=0,
+        column=2,
+        padx=5,
+        pady=5
+    )
+
+    refreshMaterialTable()
+    updateContentSize()
+
+
+
 # Navigation options
 menuOptions = {
     "Dashboard": showDashboard,
     "Customer Management": showCustomers,
     "Estimate Management": showEstimates,
-    "Job Scheduling": lambda: showPage(
-        "Job Scheduling"
-    ),
-    "Materials Tracking": lambda: showPage(
-        "Materials Tracking"
-    ),
+    "Job Scheduling": showJobs,
+    "Materials Tracking": showMaterials,
     "Invoice Generation": showInvoices,
-    "Generate Reports": lambda: showPage(
-        "Generate Reports"
-    )
+    "Generate Reports": lambda: showPage("Generate Reports")
 }
 
 
