@@ -2,6 +2,23 @@
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import date
 
+#Material Class definition
+class Material:
+    def __init__(self, name, quantity, cost):
+        self.name = name
+        self.quantity = quantity
+        self.cost = cost
+
+    def use_material(self, amount):
+        if amount <= self.quantity:
+            self.quantity -= amount
+            print(f"{amount} units of {self.name} used.")
+        else:
+            print("Insufficient inventory.")
+
+    def display_inventory(self):
+        print(f"{self.name}: {self.quantity} units available")
+
 #Customer Class definition
 class Customer():
     def __init__(self, customerID, firstName, lastName, phoneNum, email, address):
@@ -24,6 +41,7 @@ class Invoice:
         self.total = subtotal + self.salesTax
         self.paymentStatus = "Unpaid"
 
+#employee class definition
 class Employee():
     def __init__(self, employeeID, firstName, lastName, phoneNum, position, payRate):
             self.employeeID = employeeID
@@ -50,15 +68,24 @@ def calculateLaborCosts(employeeList, numHours):
     laborCost = 0.0
     for employee in employeeList:
         laborCost += employee.payRate *numHours
-    return laborCost
+    return Decimal(str(laborCost))
 
-#TODO: make material have cost attribute
+#choose employees for job
+def getEmployeeList(employeeList):
+    jobEmployeeList = []
+    for employee in employeeList:
+        choice = input("Should ", employee.firstName, " ", employee.lastNName, " be on this job?")
+        choice = choice.upper()
+        if choice == "YES":
+            jobEmployeeList.append(employee)
+    return jobEmployeeList
+
 #calculate material costs
 def calculateMaterialCosts(materialList):
     materialCost = 0.0
     for material in materialList:
         materialCost += material.cost * material.quantity
-    return materialCost
+    return Decimal(str(materialCost))
 
 #Main menu options
 def mainMenu():
@@ -69,6 +96,7 @@ def mainMenu():
     print("3. Materials Tracking Menu")
     print("4. Invoice Generation Menu")
     print("5. Generate Reports Menu")
+    print("6. Employee Management Menu")#added this so the employees are already in there when you go to schedule a job
     print("999. Quit")
 
     mainMenuChoice = int(input("Which option would you like? "))
@@ -100,6 +128,18 @@ def estimateManagementMenu():
 
     return estimateChoice
 
+#employee management menu
+def employeeManagementMenu():
+    print("Please choose an option from the following menu.")
+    print("0. Add new employee.")
+    print("1. Search for existing employees.")
+    print("2. Update employee information.")
+    print("999. Quit menu.")
+
+    employeeChoice = int(input("Which option would you like? "))
+
+    return employeeChoice
+
 #add new customers function
 def addNewCustomer(customerCount):
     firstNameInput = input("What is the customer's first name? ")
@@ -112,7 +152,18 @@ def addNewCustomer(customerCount):
     newCustomer = Customer(customerIDInput, firstNameInput, lastNameInput, phoneNumInput, emailInput, addressInput)
     customerList.append(newCustomer)
 
-    
+#add new employee function
+def addNewEmployee(employeeCount):
+    firstNameInput = input("What is the employee's first name? ")
+    lastNameInput = input("What is the employee's last name? ")
+    phoneNumInput = int(input("What is the employee's phone number?"))
+    positionInput = input("What is the employee's position?")
+    payRateInput = Decimal(input("What is the employee's pay rate? $"))
+    employeeIDCount = employeeCount
+
+    newEmployee = Employee(employeeIDCount, firstNameInput, lastNameInput, phoneNumInput, positionInput, payRateInput)
+    employeeList.append(newEmployee)
+
 
 # Calculate sales tax
 def calculateSalesTax(subtotal, taxRate):
@@ -250,7 +301,7 @@ def manageInvoices():
         try:
             match invoiceChoice:
 
-                case "0":
+                case "0":#generate customer invoice
                     customerID = int(input(
                         "Enter customer ID: "
                     ))
@@ -271,7 +322,7 @@ def manageInvoices():
 
                     print("\n" + displayInvoice(invoice))
 
-                case "1":
+                case "1": #calculate sales tax
                     subtotal = Decimal(input(
                         "Enter project cost: $"
                     ))
@@ -295,7 +346,7 @@ def manageInvoices():
                     print(f"Sales Tax: ${salesTax:.2f}")
                     print(f"Total: ${subtotal + salesTax:.2f}")
 
-                case "2":
+                case "2": #record payment status
                     invoiceID = int(input(
                         "Enter invoice ID: "
                     ))
@@ -325,7 +376,7 @@ def manageInvoices():
                     print("Payment status updated.")
                     print(f"Status: {invoice.paymentStatus}")
 
-                case "3":
+                case "3": #view all invoices
                     if not invoiceList:
                         print("No invoices found.")
 
@@ -345,49 +396,69 @@ def manageInvoices():
 
 #main program loop
 customerCount = 1000 #used for customerID
+employeeCount = 1000 #used for employeeID
 customerList = [] #holds customers
 invoiceList = [] #holds invoices
+employeeList = [] #holds employees
+
 if __name__ == "__main__":
     while True:
         choice = mainMenu()
         match choice:
-            case 0:
+            case 0:#customer management menu
                 customerChoice = customerManagementMenu()
                 match customerChoice:
-                    case 0:
+                    case 0: #Add new customer
                         addNewCustomer(customerCount)
                         customerCount += 1
-                    case 1:
+                    case 1: # Search for existing customers.
                         pass
-                    case 2: 
+                    case 2: #Update customer information.
                         pass
                     case 999:
                         break
                     case _:
                         print("Error")
-            case 1:
+            case 1: #estimate management menu
                 estimateChoice = estimateManagementMenu()
                 match estimateChoice:
-                    case 0:
+                    case 0: #Create painting estimates
                         pass
-                    case 1:
-                        pass
-                    case 2:
-                        pass
-                    case 3:
+                    case 1: #Calculate labor costs
+                        jobEmployeeList = getEmployeeList(employeeList)
+                        totalHours = int(input("How many total hours are estimated for this projected amongst all employees?"))
+                        numHours = totalHours / jobEmployeeList.count()
+                        calculateLaborCosts(jobEmployeeList, numHours)
+                    case 2:#calculate material costs
+                        calculateMaterialCosts()
+                    case 3: #Calculate total project costs
                         pass
                     case 999:
                         break
                     case _:
                         print("Error")
-            case 2:
+            case 2: #job scheduling menu
                 pass
-            case 3:
-                pass
-            case 4:
+            case 3:#Materials Tracking Menu
+                pass 
+            case 4:#Invoice Generation Menu
                 manageInvoices()
-            case 5:
+            case 5: #Generate Reports Menu
                 pass
+            case 6: #Employee Management Menu
+                employeChoice = employeeManagementMenu()
+                match employeChoice:
+                    case 0:#Add new employee
+                        addNewEmployee(employeeCount)
+                        employeeCount += 1
+                    case 1: #search for existing employees
+                        pass
+                    case 2: #update employee information
+                        pass
+                    case 999:
+                        break
+                    case _:
+                        print("Error")
             case 999:
                 break
             case _:
