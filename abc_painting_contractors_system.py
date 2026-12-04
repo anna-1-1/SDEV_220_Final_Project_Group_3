@@ -65,16 +65,18 @@ class Estimate():
 
 #calculate labor costs
 def calculateLaborCosts(employeeList, numHours):
-    laborCost = 0.0
+    laborCost = Decimal("0.00")
+    numHours = Decimal(str(numHours))
+
     for employee in employeeList:
         laborCost += employee.payRate *numHours
-    return Decimal(str(laborCost))
+    return laborCost
 
 #choose employees for job
 def getEmployeeList(employeeList):
     jobEmployeeList = []
     for employee in employeeList:
-        choice = input("Should ", employee.firstName, " ", employee.lastNName, " be on this job?")
+        choice = input+(f"Should {employee.firstName} {employee.lastName} be on this job? ")
         choice = choice.upper()
         if choice == "YES":
             jobEmployeeList.append(employee)
@@ -82,10 +84,10 @@ def getEmployeeList(employeeList):
 
 #calculate material costs
 def calculateMaterialCosts(materialList):
-    materialCost = 0.0
+    materialCost = Decimal("0.0")
     for material in materialList:
-        materialCost += material.cost * material.quantity
-    return Decimal(str(materialCost))
+        materialCost += Decimal(str(material.cost)) * Decimal(str(material.quantity))
+    return materialCost
 
 #Main menu options
 def mainMenu():
@@ -416,7 +418,7 @@ if __name__ == "__main__":
                     case 2: #Update customer information.
                         pass
                     case 999:
-                        break
+                        continue
                     case _:
                         print("Error")
             case 1: #estimate management menu
@@ -427,14 +429,15 @@ if __name__ == "__main__":
                     case 1: #Calculate labor costs
                         jobEmployeeList = getEmployeeList(employeeList)
                         totalHours = int(input("How many total hours are estimated for this projected amongst all employees?"))
-                        numHours = totalHours / jobEmployeeList.count()
-                        calculateLaborCosts(jobEmployeeList, numHours)
+                        numHours = totalHours / len(jobEmployeeList)
+                        laborCost = calculateLaborCosts(jobEmployeeList, numHours)
+                        print(f"Total labor cost: ${laborCost:.2f}")
                     case 2:#calculate material costs
                         calculateMaterialCosts()
                     case 3: #Calculate total project costs
                         pass
                     case 999:
-                        break
+                        continue
                     case _:
                         print("Error")
             case 2: #job scheduling menu
@@ -456,7 +459,7 @@ if __name__ == "__main__":
                     case 2: #update employee information
                         pass
                     case 999:
-                        break
+                        continue
                     case _:
                         print("Error")
             case 999:
