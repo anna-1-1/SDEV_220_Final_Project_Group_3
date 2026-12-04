@@ -1,4 +1,5 @@
 
+from dbm import error
 import tkinter as tk
 from tkinter import ttk, messagebox
 import abc_painting_contractors_system as system
@@ -53,22 +54,137 @@ sidebar.pack(side="left", fill="y")
 sidebar.pack_propagate(False)
 
 
-# Content area
-contentFrame = tk.Frame(
+
+# Responsive content area
+contentContainer = tk.Frame(
     mainFrame,
     bg="#F4F6F9"
 )
-contentFrame.pack(
+contentContainer.pack(
     side="right",
     fill="both",
     expand=True
 )
+
+# Scrollable canvas
+contentCanvas = tk.Canvas(
+    contentContainer,
+    bg="#F4F6F9",
+    highlightthickness=0
+)
+
+verticalScrollbar = ttk.Scrollbar(
+    contentContainer,
+    orient="vertical",
+    command=contentCanvas.yview
+)
+
+verticalScrollbar.pack(
+    side="right",
+    fill="y"
+)
+
+contentCanvas.pack(
+    side="left",
+    fill="both",
+    expand=True
+)
+
+contentCanvas.configure(
+    yscrollcommand=verticalScrollbar.set
+)
+
+# Main page content
+contentFrame = tk.Frame(
+    contentCanvas,
+    bg="#F4F6F9"
+)
+
+contentWindow = contentCanvas.create_window(
+    (0, 0),
+    window=contentFrame,
+    anchor="nw"
+)
+
+# Update scrollable area
+def updateScrollRegion(event=None):
+    contentCanvas.configure(
+        scrollregion=contentCanvas.bbox("all")
+    )
+
+# Automatically resize page content
+def resizeContent(event):
+    contentCanvas.itemconfigure(
+        contentWindow,
+        width=event.width,
+        height=0
+    )
+
+    contentFrame.update_idletasks()
+
+    contentCanvas.itemconfigure(
+        contentWindow,
+        height=max(
+            event.height,
+            contentFrame.winfo_reqheight()
+        )
+    )
+
+    updateScrollRegion()
+
+def updateContentSize(event=None):
+    requiredHeight = max(
+        contentCanvas.winfo_height(),
+        contentFrame.winfo_reqheight()
+    )
+
+    if float(contentCanvas.itemcget(
+        contentWindow, "height"
+    )) != requiredHeight:
+        contentCanvas.itemconfigure(
+            contentWindow,
+            height=requiredHeight
+        )
+
+    updateScrollRegion()
+
+contentFrame.bind(
+    "<Configure>",
+    updateContentSize
+)
+
+contentCanvas.bind(
+    "<Configure>",
+    resizeContent
+)
+
+# Mouse wheel scrolling
+def scrollContent(event):
+    widget = event.widget
+
+    if isinstance(widget, (ttk.Treeview, ttk.Combobox, tk.Text)):
+        return
+
+    if str(widget).startswith(str(contentContainer)):
+        contentCanvas.yview_scroll(
+            int(-event.delta / 120),
+            "units"
+        )
+
+root.bind_all(
+    "<MouseWheel>",
+    scrollContent
+)
+
 
 
 # Clear current page
 def clearContent():
     for widget in contentFrame.winfo_children():
         widget.destroy()
+
+    contentCanvas.yview_moveto(0)
+    contentCanvas.after_idle(updateContentSize)
 
 
 
@@ -536,7 +652,12 @@ def showInvoices():
                 system.displayInvoice(invoice)
             )
 
-            showInvoices()
+            clearFilters()
+
+            costEntry.delete(0, tk.END)
+
+            taxResult.set("Sales Tax: $0.00")
+            totalResult.set("Total: $0.00")
 
         except (ValueError, InvalidOperation) as error:
             messagebox.showerror("Error", str(error))
@@ -570,6 +691,48 @@ def showInvoices():
         pady=10
     )
 
+    # Invoice search and filter controls
+    filterFrame = ttk.Frame(tableFrame)
+    filterFrame.pack(fill="x", pady=(0, 10))
+
+    ttk.Label(
+        filterFrame,
+        text="Search:"
+    ).pack(side="left", padx=5)
+
+    searchVar = tk.StringVar()
+
+    searchEntry = ttk.Entry(
+        filterFrame,
+        textvariable=searchVar,
+        width=22
+    )
+    searchEntry.pack(side="left", padx=5)
+
+    ttk.Label(
+        filterFrame,
+        text="Filter Status:"
+    ).pack(side="left", padx=5)
+
+    filterVar = tk.StringVar(value="All Statuses")
+
+    filterBox = ttk.Combobox(
+        filterFrame,
+        textvariable=filterVar,
+        values=(
+            "All Statuses",
+            "Unpaid",
+            "Paid",
+            "Partially Paid"
+        ),
+        state="readonly",
+        width=15
+    )
+    filterBox.pack(side="left", padx=5)
+
+    invoiceCount = tk.StringVar(value="")
+
+
     columns = (
         "Invoice ID",
         "Customer ID",
@@ -590,21 +753,118 @@ def showInvoices():
         invoiceTable.heading(column, text=column)
         invoiceTable.column(column, width=100)
 
+    
     invoiceTable.pack(fill="both", expand=True)
 
-    for invoice in system.invoiceList:
-        invoiceTable.insert(
-            "",
-            "end",
-            values=(
-                invoice.invoiceID,
-                invoice.customerID,
-                f"${invoice.subtotal:.2f}",
-                f"${invoice.salesTax:.2f}",
-                f"${invoice.total:.2f}",
-                invoice.paymentStatus
+    # Payment status colors
+    invoiceTable.tag_configure(
+        "Paid",
+        background="#E4F4E8",
+        foreground="#216E39"
+    )
+
+    invoiceTable.tag_configure(
+        "Unpaid",
+        background="#FCE8E8",
+        foreground="#A94442"
+    )
+
+    invoiceTable.tag_configure(
+        "Partially Paid",
+        background="#FFF4D6",
+        foreground="#946200"
+    )
+
+    # Refresh, search and filter invoices
+    def refreshInvoiceTable(*args):
+        for item in invoiceTable.get_children():
+            invoiceTable.delete(item)
+
+        searchText = searchVar.get().strip().lower()
+        selectedStatus = filterVar.get()
+
+        visibleCount = 0
+
+        for invoice in system.invoiceList:
+
+            customer = next(
+                (
+                    c for c in system.customerList
+                    if c.customerID == invoice.customerID
+                ),
+                None
             )
+
+            customerName = ""
+
+            if customer is not None:
+                customerName = (
+                    f"{customer.firstName} "
+                    f"{customer.lastName}"
+                )
+
+            searchData = (
+                f"{invoice.invoiceID} "
+                f"{invoice.customerID} "
+                f"{customerName}"
+            ).lower()
+
+            # Search filter
+            if searchText not in searchData:
+                continue
+
+            # Payment status filter
+            if (
+                selectedStatus != "All Statuses"
+                and invoice.paymentStatus != selectedStatus
+            ):
+                continue
+
+            invoiceTable.insert(
+                "",
+                "end",
+                values=(
+                    invoice.invoiceID,
+                    invoice.customerID,
+                    f"${invoice.subtotal:.2f}",
+                    f"${invoice.salesTax:.2f}",
+                    f"${invoice.total:.2f}",
+                    invoice.paymentStatus
+                ),
+                tags=(invoice.paymentStatus,)
+            )
+
+            visibleCount += 1
+
+        invoiceCount.set(
+            f"Showing {visibleCount} of "
+            f"{len(system.invoiceList)} invoices"
         )
+
+    # Clear search and filters
+    def clearFilters():
+        searchVar.set("")
+        filterVar.set("All Statuses")
+        refreshInvoiceTable()
+
+    ttk.Button(
+        filterFrame,
+        text="Clear",
+        command=clearFilters
+    ).pack(side="left", padx=5)
+
+    ttk.Label(
+        tableFrame,
+        textvariable=invoiceCount
+    ).pack(anchor="w", pady=(5, 0))
+
+    # Automatically refresh when filters change
+    searchVar.trace_add("write", refreshInvoiceTable)
+    filterVar.trace_add("write", refreshInvoiceTable)
+
+    refreshInvoiceTable()
+
+
 
     # Payment status controls
     paymentFrame = ttk.Frame(tableFrame)
@@ -650,7 +910,7 @@ def showInvoices():
                 "Payment status updated."
             )
 
-            showInvoices()
+            refreshInvoiceTable()
 
         except ValueError as error:
             messagebox.showerror("Error", str(error))
