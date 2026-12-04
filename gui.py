@@ -290,6 +290,23 @@ def showDashboard():
         invoice.total for invoice in system.invoiceList
     )
 
+    # Job Scheduling statistics
+    totalJobs = len(scheduledJobs)
+
+    # Materials Tracking statistics
+    totalMaterials = len(trackedMaterials)
+
+    lowStockMaterials = sum(
+        1 for material in trackedMaterials
+        if 0 < material.quantity <= 10
+    )
+
+    outOfStockMaterials = sum(
+        1 for material in trackedMaterials
+        if material.quantity == 0
+    )
+
+
     # Statistics container
     statsFrame = tk.Frame(
         contentFrame,
@@ -385,26 +402,102 @@ def showDashboard():
         2, 1
     )
 
+    createCard(
+        "Scheduled Projects",
+        totalJobs,
+        "#20364E",
+        3, 0
+    )
+
+    createCard(
+        "Material Types",
+        totalMaterials,
+        "#20364E",
+        3, 1
+    )
+
+    createCard(
+        "Low Stock Materials",
+        lowStockMaterials,
+        "#B7791F",
+        4, 0
+    )
+
+    createCard(
+        "Out of Stock Materials",
+        outOfStockMaterials,
+        "#A94442",
+        4, 1
+    )
+
+
     # Quick actions
     actionFrame = tk.Frame(
         contentFrame,
         bg="#F4F6F9"
     )
-    actionFrame.pack(pady=15)
+
+    actionFrame.pack(
+        fill="x",
+        padx=40,
+        pady=15
+    )
+
+    for column in range(2):
+        actionFrame.columnconfigure(
+            column,
+            weight=1
+        )
 
     ttk.Button(
         actionFrame,
         text="Add Customer",
         command=showCustomers
-    ).pack(side="left", padx=10)
+    ).grid(
+        row=0,
+        column=0,
+        sticky="ew",
+        padx=10,
+        pady=5
+    )
 
     ttk.Button(
         actionFrame,
         text="Generate Invoice",
         command=showInvoices
-    ).pack(side="left", padx=10)
+    ).grid(
+        row=0,
+        column=1,
+        sticky="ew",
+        padx=10,
+        pady=5
+    )
 
+    ttk.Button(
+        actionFrame,
+        text="Schedule Project",
+        command=showJobs
+    ).grid(
+        row=1,
+        column=0,
+        sticky="ew",
+        padx=10,
+        pady=5
+    )
 
+    ttk.Button(
+        actionFrame,
+        text="Manage Materials",
+        command=showMaterials
+    ).grid(
+        row=1,
+        column=1,
+        sticky="ew",
+        padx=10,
+        pady=5
+    )
+
+    updateContentSize()
 
 
 # Customer Management page
