@@ -1473,8 +1473,8 @@ def showEstimates():
             phone = entries["Phone Number"].get().strip()
             position = entries["Position"].get().strip()
 
-            rate = float(
-                entries["Hourly Pay Rate ($)"].get()
+            rate = Decimal(
+                entries["Hourly Pay Rate ($)"].get().strip()
             )
 
             if not all([
@@ -1484,7 +1484,7 @@ def showEstimates():
                     "Complete all employee fields."
                 )
 
-            if not math.isfinite(rate) or rate < 0:
+            if not rate.is_finite() or rate < 0:
                 raise ValueError("Invalid pay rate.")
 
             employeeID = max(
@@ -1518,7 +1518,7 @@ def showEstimates():
                 "Employee registered successfully."
             )
 
-        except ValueError as error:
+        except (ValueError, InvalidOperation) as error:
             messagebox.showerror(
                 "Invalid Input", str(error)
             )
@@ -1687,10 +1687,10 @@ def showEstimates():
                 "Assign at least one employee."
             )
 
-        hours = float(hoursEntry.get())
+        hours = Decimal(hoursEntry.get().strip())
         taxRate = Decimal(taxEntry.get())
 
-        if not math.isfinite(hours) or hours <= 0:
+        if not hours.is_finite() or hours <= 0:
             raise ValueError("Invalid project hours.")
 
         if not taxRate.is_finite():
