@@ -1,7 +1,7 @@
 
 from dbm import error
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 import abc_painting_contractors_system as system
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import math
@@ -84,6 +84,21 @@ verticalScrollbar.pack(
     fill="y"
 )
 
+horizontalScrollbar = ttk.Scrollbar(
+    contentContainer,
+    orient="horizontal",
+    command=contentCanvas.xview
+)
+
+horizontalScrollbar.pack(
+    side="bottom",
+    fill="x"
+)
+
+contentCanvas.configure(
+    xscrollcommand=horizontalScrollbar.set
+)
+
 contentCanvas.pack(
     side="left",
     fill="both",
@@ -106,47 +121,57 @@ contentWindow = contentCanvas.create_window(
     anchor="nw"
 )
 
-# Update scrollable area
-def updateScrollRegion(event=None):
-    contentCanvas.configure(
-        scrollregion=contentCanvas.bbox("all")
-    )
 
-# Automatically resize page content
-def resizeContent(event):
-    contentCanvas.itemconfigure(
-        contentWindow,
-        width=event.width,
-        height=0
-    )
+# Automatically adjust content dimensions
+resizeJob = None
 
-    contentFrame.update_idletasks()
-
-    contentCanvas.itemconfigure(
-        contentWindow,
-        height=max(
-            event.height,
-            contentFrame.winfo_reqheight()
-        )
-    )
-
-    updateScrollRegion()
 
 def updateContentSize(event=None):
-    requiredHeight = max(
-        contentCanvas.winfo_height(),
-        contentFrame.winfo_reqheight()
+    global resizeJob
+
+    if resizeJob is not None:
+        contentCanvas.after_cancel(resizeJob)
+
+    resizeJob = contentCanvas.after_idle(
+        applyContentSize
     )
 
-    if float(contentCanvas.itemcget(
-        contentWindow, "height"
-    )) != requiredHeight:
-        contentCanvas.itemconfigure(
-            contentWindow,
-            height=requiredHeight
-        )
 
-    updateScrollRegion()
+def applyContentSize():
+    global resizeJob
+    resizeJob = None
+
+    canvasWidth = contentCanvas.winfo_width()
+    canvasHeight = contentCanvas.winfo_height()
+
+    requiredWidth = contentFrame.winfo_reqwidth()
+    requiredHeight = contentFrame.winfo_reqheight()
+
+    contentWidth = max(
+        canvasWidth,
+        requiredWidth
+    )
+
+    contentHeight = max(
+        canvasHeight,
+        requiredHeight
+    )
+
+    contentCanvas.itemconfigure(
+        contentWindow,
+        width=contentWidth,
+        height=contentHeight
+    )
+
+    contentCanvas.configure(
+        scrollregion=(
+            0,
+            0,
+            contentWidth,
+            contentHeight
+        )
+    )
+
 
 contentFrame.bind(
     "<Configure>",
@@ -155,8 +180,9 @@ contentFrame.bind(
 
 contentCanvas.bind(
     "<Configure>",
-    resizeContent
+    updateContentSize
 )
+
 
 # Mouse wheel scrolling
 def scrollContent(event):
@@ -184,7 +210,9 @@ def clearContent():
         widget.destroy()
 
     contentCanvas.yview_moveto(0)
-    contentCanvas.after_idle(updateContentSize)
+    contentCanvas.xview_moveto(0)
+
+    updateContentSize()
 
 
 
@@ -754,7 +782,6 @@ def showInvoices():
         invoiceTable.column(column, width=100)
 
     
-    invoiceTable.pack(fill="both", expand=True)
 
     # Payment status colors
     invoiceTable.tag_configure(
@@ -856,7 +883,11 @@ def showInvoices():
     ttk.Label(
         tableFrame,
         textvariable=invoiceCount
-    ).pack(anchor="w", pady=(5, 0))
+    ).pack(
+        side="bottom",
+        anchor="w",
+        pady=5
+    )
 
     # Automatically refresh when filters change
     searchVar.trace_add("write", refreshInvoiceTable)
@@ -868,7 +899,17 @@ def showInvoices():
 
     # Payment status controls
     paymentFrame = ttk.Frame(tableFrame)
-    paymentFrame.pack(fill="x", pady=10)
+    paymentFrame.pack(
+        side="bottom",
+        fill="x",
+        pady=10
+    )
+
+    invoiceTable.pack(
+        side="top",
+        fill="both",
+        expand=True
+    )
 
     ttk.Label(
         paymentFrame,
@@ -948,6 +989,78 @@ def showInvoices():
         paymentFrame,
         text="View Invoice",
         command=viewInvoice
+    ).pack(side="left", padx=5)
+
+
+    # Save selected invoice to a text file
+    def saveInvoice():
+        selected = invoiceTable.selection()
+
+        if not selected:
+            messagebox.showwarning(
+                "Selection Required",
+                "Please select an invoice."
+            )
+            return
+
+        invoiceID = int(
+            invoiceTable.item(selected[0])["values"][0]
+        )
+
+        invoice = next(
+            (
+                item for item in system.invoiceList
+                if item.invoiceID == invoiceID
+            ),
+            None
+        )
+
+        if invoice is None:
+            messagebox.showerror(
+                "Error",
+                "Invoice not found."
+            )
+            return
+
+        filePath = filedialog.asksaveasfilename(
+            parent=root,
+            title="Save Customer Invoice",
+            defaultextension=".txt",
+            initialfile=f"Invoice_{invoiceID}.txt",
+            filetypes=[
+                ("Text Files", "*.txt"),
+                ("All Files", "*.*")
+            ]
+        )
+
+        if not filePath:
+            return
+
+        try:
+            invoiceText = system.displayInvoice(invoice)
+
+            with open(
+                filePath,
+                "w",
+                encoding="utf-8"
+            ) as file:
+                file.write(invoiceText)
+
+            messagebox.showinfo(
+                "Success",
+                "Invoice saved successfully."
+            )
+
+        except (OSError, TypeError) as error:
+            messagebox.showerror(
+                "Save Error",
+                str(error)
+            )
+
+    ttk.Button(
+        paymentFrame,
+        text="Save Invoice",
+        command=saveInvoice
     ).pack(side="left", padx=5)
 
 
@@ -1321,4 +1434,5 @@ tk.Button(
 
 # Start application
 showDashboard()
+root.after_idle(updateContentSize)
 root.mainloop()
