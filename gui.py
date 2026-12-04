@@ -308,6 +308,29 @@ def showDashboard():
         if material.quantity == 0
     )
 
+    # Employee statistics
+    totalEmployees = len(system.employeeList)
+
+    # Estimate statistics
+    totalEstimates = len(createdEstimates)
+
+    totalEstimatedValue = sum(
+        (
+            Decimal(str(estimate.totalCost))
+            for estimate in createdEstimates
+        ),
+        Decimal("0.00")
+    )
+
+    # Inventory value statistics
+    totalInventoryValue = sum(
+        (
+            Decimal(str(material.cost)) *
+            Decimal(str(material.quantity))
+            for material in trackedMaterials
+        ),
+        Decimal("0.00")
+    )
 
     # Statistics container
     statsFrame = tk.Frame(
@@ -432,6 +455,33 @@ def showDashboard():
         4, 1
     )
 
+    createCard(
+        "Total Employees",
+        totalEmployees,
+        "#376DA3",
+        5, 0
+    )
+
+    createCard(
+        "Total Estimates",
+        totalEstimates,
+        "#376DA3",
+        5, 1
+    )
+
+    createCard(
+        "Total Estimated Value",
+        f"${totalEstimatedValue:,.2f}",
+        "#27845B",
+        6, 0
+    )
+
+    createCard(
+        "Total Inventory Value",
+        f"${totalInventoryValue:,.2f}",
+        "#27845B",
+        6, 1
+    )
 
     # Quick actions
     actionFrame = tk.Frame(
@@ -499,6 +549,19 @@ def showDashboard():
         pady=5
     )
 
+    ttk.Button(
+        actionFrame,
+        text="Create Estimate",
+        command=showEstimates
+    ).grid(
+        row=2,
+        column=0,
+        columnspan=2,
+        sticky="ew",
+        padx=10,
+        pady=5
+    )
+    
     updateContentSize()
 
 
