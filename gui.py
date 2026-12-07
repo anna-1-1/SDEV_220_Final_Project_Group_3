@@ -577,12 +577,16 @@ def showCustomers():
         fg="#20364E"
     ).pack(pady=20)
 
+    selectedCustomer = None
+
+    # Customer form
     formFrame = ttk.LabelFrame(
         contentFrame,
-        text="Add New Customer",
+        text="Add / Update Customer",
         padding=15
     )
     formFrame.pack(fill="x", padx=20, pady=10)
+    formFrame.columnconfigure(1, weight=1)
 
     fields = [
         "First Name",
@@ -607,74 +611,312 @@ def showCustomers():
         )
 
         entry = ttk.Entry(formFrame, width=40)
+
         entry.grid(
             row=index,
             column=1,
             padx=10,
-            pady=5
+            pady=5,
+            sticky="ew"
         )
 
         entries[field] = entry
 
+    selectedLabel = ttk.Label(
+        formFrame,
+        text="No customer selected"
+    )
 
-    # Add customer
-    def saveCustomer():
-        firstName = entries["First Name"].get().strip()
-        lastName = entries["Last Name"].get().strip()
-        phoneNum = entries["Phone Number"].get().strip()
-        email = entries["Email"].get().strip()
-        address = entries["Address"].get().strip()
+    selectedLabel.grid(
+        row=5,
+        column=0,
+        columnspan=2,
+        pady=5
+    )
 
-        if not all([
-            firstName,
-            lastName,
-            phoneNum,
-            email,
-            address
-        ]):
-            messagebox.showerror(
-                "Error",
+    # Validate customer information
+    def getFormData():
+        data = {
+            field: entries[field].get().strip()
+            for field in fields
+        }
+
+        if not all(data.values()):
+            raise ValueError(
                 "Please complete all fields."
             )
-            return
 
-        if not phoneNum.isdigit():
+        phone = data["Phone Number"]
+
+        allowedCharacters = "0123456789()+- ."
+
+        if (
+            any(
+                character not in allowedCharacters
+                for character in phone
+            )
+            or not any(
+                character.isdigit()
+                for character in phone
+            )
+        ):
+            raise ValueError(
+                "Please enter a valid phone number."
+            )
+
+        email = data["Email"]
+        emailParts = email.split("@")
+
+        if (
+            len(emailParts) != 2
+            or not emailParts[0]
+            or "." not in emailParts[1]
+            or emailParts[1].startswith(".")
+            or emailParts[1].endswith(".")
+            or any(c.isspace() for c in email)
+        ):
+            raise ValueError(
+                "Please enter a valid email address."
+            )
+
+        return data
+
+    # Clear customer form
+    def clearForm():
+        nonlocal selectedCustomer
+
+        selectedCustomer = None
+
+        for entry in entries.values():
+            entry.delete(0, tk.END)
+
+        selectedLabel.config(
+            text="No customer selected"
+        )
+
+        updateButton.config(state="disabled")
+        addButton.config(state="normal")
+
+        for item in customerTable.selection():
+            customerTable.selection_remove(item)
+
+    # Add new customer
+    def saveCustomer():
+        try:
+            data = getFormData()
+
+            customer = system.Customer(
+                system.customerCount,
+                data["First Name"],
+                data["Last Name"],
+                data["Phone Number"],
+                data["Email"],
+                data["Address"]
+            )
+
+            system.customerList.append(customer)
+            system.customerCount += 1
+
+            refreshTable()
+            clearForm()
+
+            messagebox.showinfo(
+                "Success",
+                "Customer added successfully."
+            )
+
+        except ValueError as error:
             messagebox.showerror(
                 "Error",
-                "Please enter a valid phone number."
+                str(error)
+            )
+
+    # Update selected customer
+    def updateCustomer():
+        if selectedCustomer is None:
+            messagebox.showwarning(
+                "Warning",
+                "Please select a customer first."
             )
             return
 
-        customer = system.Customer(
-            system.customerCount,
-            firstName,
-            lastName,
-            int(phoneNum),
-            email,
-            address
-        )
+        try:
+            data = getFormData()
 
-        system.customerList.append(customer)
-        system.customerCount += 1
+            selectedCustomer.firstName = data["First Name"]
+            selectedCustomer.lastName = data["Last Name"]
+            selectedCustomer.phoneNum = data["Phone Number"]
+            selectedCustomer.email = data["Email"]
+            selectedCustomer.address = data["Address"]
 
-        messagebox.showinfo(
-            "Success",
-            "Customer added successfully."
-        )
+            refreshTable()
+            clearForm()
 
-        showCustomers()
+            messagebox.showinfo(
+                "Success",
+                "Customer updated successfully."
+            )
 
+        except ValueError as error:
+            messagebox.showerror(
+                "Error",
+                str(error)
+            )
 
-    ttk.Button(
-        formFrame,
-        text="Add Customer",
-        command=saveCustomer
-    ).grid(
-        row=5,
-        column=1,
+    # Customer action buttons
+    buttonFrame = ttk.Frame(formFrame)
+
+    buttonFrame.grid(
+        row=6,
+        column=0,
+        columnspan=2,
         pady=10
     )
 
+    addButton = ttk.Button(
+        buttonFrame,
+        text="Add Customer",
+        command=saveCustomer
+    )
+    addButton.pack(side="left", padx=5)
+
+    updateButton = ttk.Button(
+        buttonFrame,
+        text="Update Customer",
+        command=updateCustomer,
+        state="disabled"
+    )
+    updateButton.pack(side="left", padx=5)
+
+    ttk.Button(
+        buttonFrame,
+        text="Clear Form",
+        command=clearForm
+    ).pack(side="left", padx=5)
+
+    # Customer search
+    searchFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Search Customer",
+        padding=10
+    )
+
+    searchFrame.pack(
+        fill="x",
+        padx=20,
+        pady=10
+    )
+
+    searchFrame.columnconfigure(1, weight=1)
+
+    ttk.Label(
+        searchFrame,
+        text="First Name:"
+    ).grid(
+        row=0,
+        column=0,
+        padx=5,
+        pady=5,
+        sticky="w"
+    )
+
+    searchFirstName = ttk.Entry(searchFrame)
+
+    searchFirstName.grid(
+        row=0,
+        column=1,
+        padx=5,
+        pady=5,
+        sticky="ew"
+    )
+
+    ttk.Label(
+        searchFrame,
+        text="Last Name:"
+    ).grid(
+        row=1,
+        column=0,
+        padx=5,
+        pady=5,
+        sticky="w"
+    )
+
+    searchLastName = ttk.Entry(searchFrame)
+
+    searchLastName.grid(
+        row=1,
+        column=1,
+        padx=5,
+        pady=5,
+        sticky="ew"
+    )
+
+    # Search using the existing system function
+    def searchCustomer():
+        firstName = searchFirstName.get().strip()
+        lastName = searchLastName.get().strip()
+
+        if not firstName or not lastName:
+            messagebox.showwarning(
+                "Warning",
+                "Please enter both first and last names."
+            )
+            return
+
+        customer = system.searchForCustomer(
+            firstName,
+            lastName,
+            system.customerList
+        )
+
+        clearForm()
+
+        if customer.customerID == 0:
+            refreshTable([])
+
+            messagebox.showinfo(
+                "Search Result",
+                "Customer not found."
+            )
+            return
+
+        # Include all customers with matching names
+        matches = [
+            item for item in system.customerList
+            if item.firstName.lower() == firstName.lower()
+            and item.lastName.lower() == lastName.lower()
+        ]
+
+        refreshTable(matches)
+
+    # Reset search results
+    def clearSearch():
+        searchFirstName.delete(0, tk.END)
+        searchLastName.delete(0, tk.END)
+
+        clearForm()
+        refreshTable()
+
+    searchButtonFrame = ttk.Frame(searchFrame)
+
+    searchButtonFrame.grid(
+        row=2,
+        column=0,
+        columnspan=2,
+        pady=5
+    )
+
+    ttk.Button(
+        searchButtonFrame,
+        text="Search",
+        command=searchCustomer
+    ).pack(side="left", padx=5)
+
+    ttk.Button(
+        searchButtonFrame,
+        text="Show All Customers",
+        command=clearSearch
+    ).pack(side="left", padx=5)
 
     # Customer table
     tableFrame = ttk.LabelFrame(
@@ -682,12 +924,16 @@ def showCustomers():
         text="Customer List",
         padding=10
     )
+
     tableFrame.pack(
         fill="both",
         expand=True,
         padx=20,
         pady=15
     )
+
+    tableFrame.columnconfigure(0, weight=1)
+    tableFrame.rowconfigure(0, weight=1)
 
     columns = (
         "ID",
@@ -701,47 +947,157 @@ def showCustomers():
     customerTable = ttk.Treeview(
         tableFrame,
         columns=columns,
-        show="headings"
+        show="headings",
+        selectmode="browse",
+        height=10
     )
 
     for column in columns:
-        customerTable.heading(column, text=column)
-        customerTable.column(column, width=100)
+        customerTable.heading(
+            column,
+            text=column
+        )
 
-    customerTable.column("ID", width=55)
-    customerTable.column("Email", width=150)
-    customerTable.column("Address", width=150)
+        customerTable.column(
+            column,
+            width=110
+        )
 
-    scrollbar = ttk.Scrollbar(
+    customerTable.column("ID", width=60)
+    customerTable.column("Phone", width=130)
+    customerTable.column("Email", width=180)
+    customerTable.column("Address", width=200)
+
+    verticalScrollbar = ttk.Scrollbar(
         tableFrame,
         orient="vertical",
         command=customerTable.yview
     )
 
+    horizontalScrollbar = ttk.Scrollbar(
+        tableFrame,
+        orient="horizontal",
+        command=customerTable.xview
+    )
+
     customerTable.configure(
-        yscrollcommand=scrollbar.set
+        yscrollcommand=verticalScrollbar.set,
+        xscrollcommand=horizontalScrollbar.set
     )
 
-    scrollbar.pack(side="right", fill="y")
-
-    customerTable.pack(
-        fill="both",
-        expand=True
+    customerTable.grid(
+        row=0,
+        column=0,
+        sticky="nsew"
     )
 
-    for customer in system.customerList:
-        customerTable.insert(
-            "",
-            "end",
-            values=(
-                customer.customerID,
-                customer.firstName,
-                customer.lastName,
-                customer.phoneNum,
-                customer.email,
-                customer.address
+    verticalScrollbar.grid(
+        row=0,
+        column=1,
+        sticky="ns"
+    )
+
+    horizontalScrollbar.grid(
+        row=1,
+        column=0,
+        sticky="ew"
+    )
+
+    countLabel = ttk.Label(
+        tableFrame,
+        text=""
+    )
+
+    countLabel.grid(
+        row=2,
+        column=0,
+        sticky="w",
+        pady=5
+    )
+
+    # Refresh customer records
+    def refreshTable(customers=None):
+        if customers is None:
+            customers = system.customerList
+
+        for item in customerTable.get_children():
+            customerTable.delete(item)
+
+        for customer in customers:
+            customerTable.insert(
+                "",
+                "end",
+                iid=str(customer.customerID),
+                values=(
+                    customer.customerID,
+                    customer.firstName,
+                    customer.lastName,
+                    customer.phoneNum,
+                    customer.email,
+                    customer.address
+                )
+            )
+
+        countLabel.config(
+            text=(
+                f"Showing {len(customers)} of "
+                f"{len(system.customerList)} customers"
             )
         )
+
+    # Load selected customer into the form
+    def selectCustomer(event=None):
+        nonlocal selectedCustomer
+
+        selection = customerTable.selection()
+
+        if not selection:
+            return
+
+        customerID = int(selection[0])
+
+        selectedCustomer = next(
+            (
+                customer
+                for customer in system.customerList
+                if customer.customerID == customerID
+            ),
+            None
+        )
+
+        if selectedCustomer is None:
+            return
+
+        values = {
+            "First Name": selectedCustomer.firstName,
+            "Last Name": selectedCustomer.lastName,
+            "Phone Number": selectedCustomer.phoneNum,
+            "Email": selectedCustomer.email,
+            "Address": selectedCustomer.address
+        }
+
+        for field, value in values.items():
+            entries[field].delete(0, tk.END)
+            entries[field].insert(0, str(value))
+
+        selectedLabel.config(
+            text=(
+                f"Editing Customer ID: "
+                f"{selectedCustomer.customerID}"
+            )
+        )
+
+        updateButton.config(state="normal")
+        addButton.config(state="disabled")
+
+    customerTable.bind(
+        "<<TreeviewSelect>>",
+        selectCustomer
+    )
+
+    refreshTable()
+    updateContentSize()
+
 
 
 # Invoice Generation page
