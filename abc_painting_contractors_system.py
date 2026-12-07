@@ -10,11 +10,11 @@ class Material:
         self.cost = cost
 
     def use_material(self, amount):
-        if amount <= self.quantity:
+        if 0 < amount <= self.quantity:
             self.quantity -= amount
             print(f"{amount} units of {self.name} used.")
         else:
-            print("Insufficient inventory.")
+            print("Invalid amount or insufficient inventory.")
 
     def display_inventory(self):
         print(f"{self.name}: {self.quantity} units available")
@@ -76,7 +76,7 @@ def calculateLaborCosts(employeeList, numHours):
 def getEmployeeList(employeeList):
     jobEmployeeList = []
     for employee in employeeList:
-        choice = input+(f"Should {employee.firstName} {employee.lastName} be on this job? ")
+        choice = input(f"Should {employee.firstName} {employee.lastName} be on this job? ")
         choice = choice.upper()
         if choice == "YES":
             jobEmployeeList.append(employee)
@@ -100,10 +100,12 @@ def mainMenu():
     print("5. Generate Reports Menu")
     print("6. Employee Management Menu")#added this so the employees are already in there when you go to schedule a job
     print("999. Quit")
-
-    mainMenuChoice = int(input("Which option would you like? "))
-
-    return mainMenuChoice
+    while True:
+        try:
+            mainMenuChoice = int(input("Which option would you like? "))
+            return mainMenuChoice
+        except ValueError:
+            print("Error: Please enter a valid number.")
 
 #Customer managemnet options
 def customerManagementMenu():
@@ -113,9 +115,12 @@ def customerManagementMenu():
     print("2. Update customer information.")
     print("999. Quit menu.")
 
-    customerChoice = int(input("Which option would you like? "))
-
-    return customerChoice
+    while True:
+        try:
+            customerChoice = int(input("Which option would you like? "))
+            return customerChoice
+        except ValueError:
+            print("Error: Please enter a valid number.")
 
 #Estimate management options
 def estimateManagementMenu():
@@ -126,9 +131,12 @@ def estimateManagementMenu():
     print("3. Calculate total project costs")
     print("999. Quit menu")
 
-    estimateChoice = int(input("Which option would you like? "))
-
-    return estimateChoice
+    while True:
+        try:
+            estimateChoice = int(input("Which option would you like? "))
+            return estimateChoice
+        except ValueError:
+            print("Error: Please enter a valid number.")
 
 #employee management menu
 def employeeManagementMenu():
@@ -138,15 +146,18 @@ def employeeManagementMenu():
     print("2. Update employee information.")
     print("999. Quit menu.")
 
-    employeeChoice = int(input("Which option would you like? "))
-
-    return employeeChoice
+    while True:
+        try:
+            employeeChoice = int(input("Which option would you like? "))
+            return employeeChoice
+        except ValueError:
+            print("Error: Please enter a valid number.")
 
 #add new customers function
 def addNewCustomer(customerCount):
     firstNameInput = input("What is the customer's first name? ")
     lastNameInput = input("What is the customer's last name? ")
-    phoneNumInput = int(input("What is the customer's phone number?"))
+    phoneNumInput = input("What is the customer's phone number?")
     emailInput = input("What is the customer's email address? ")
     addressInput = input("What is the customer's address? ")
     customerIDInput = customerCount
@@ -154,13 +165,92 @@ def addNewCustomer(customerCount):
     newCustomer = Customer(customerIDInput, firstNameInput, lastNameInput, phoneNumInput, emailInput, addressInput)
     customerList.append(newCustomer)
 
+#search for customer
+def searchForCustomer(firstNameInput, lastNameInput, customerList):
+    for customer in customerList:
+        if customer.firstName.lower() == firstNameInput.lower() and customer.lastName.lower() == lastNameInput.lower():
+            print("Found ", customer.firstName, " ", customer.lastName, "!")
+            print("Here is the current customer information:")
+            print("Customer ID: ", customer.customerID)
+            print("First Name: ", customer.firstName)
+            print("Last Name: ", customer.lastName)
+            print("Phone Number: ", customer.phoneNum)
+            print("Email Address: ", customer.email)
+            print("Address: ", customer.address)
+            return customer
+    print("Not found!")
+    blankCustomer = Customer(0, "", "", "", "","",)
+    return blankCustomer
+
+#update customer information
+def updateCustomerInfo(updateCustomer):
+    print("Here is the current customer information:")
+    print("First Name: ", updateCustomer.firstName)
+    print("Last Name: ", updateCustomer.lastName)
+    print("Phone Number: ", updateCustomer.phoneNum)
+    print("Email Addresss: ", updateCustomer.email)
+    print("Address: ", updateCustomer.address)
+    while True:
+        print("\nPlease choose an option from the following menu to update.")
+        print("0. First Name")
+        print("1. Last Name")
+        print("2. Phone Number")
+        print("3. Email Address")
+        print("4. Address")
+        print("999. Quit menu")
+
+        while True:
+            try:
+                updateChoice = int(input("Which option would you like? "))
+                break
+            except ValueError:
+                print("Error: Please enter a valid number.")
+
+        match updateChoice:
+            case 0:#update first name
+                firstNameInput = input("What is the customer's first name? ")
+                updateCustomer.firstName = firstNameInput
+            case 1: #update last name
+                lastNameInput = input("What is the customer's last name? ")
+                updateCustomer.lastName = lastNameInput
+            case 2: #update phone number
+                phoneNumInput = input("What is the customer's phone number?")
+                updateCustomer.phoneNum = phoneNumInput
+            case 3: #update email address
+                emailInput = input("What is the customer's email address? ")
+                updateCustomer.email = emailInput
+            case 4: #update adress
+                addressInput = input("What is the customer's address? ")
+                updateCustomer.address = addressInput
+            case 999: #quit
+                break
+            case _: #oops
+                print("Error")
+        if updateChoice != 999:
+            print("Here is the current customer information:")
+            print("First Name: ", updateCustomer.firstName)
+            print("Last Name: ", updateCustomer.lastName)
+            print("Phone Number: ", updateCustomer.phoneNum)
+            print("Email Addresss: ", updateCustomer.email)
+            print("Address: ", updateCustomer.address)
+    
+
+
 #add new employee function
 def addNewEmployee(employeeCount):
     firstNameInput = input("What is the employee's first name? ")
     lastNameInput = input("What is the employee's last name? ")
-    phoneNumInput = int(input("What is the employee's phone number?"))
+    phoneNumInput = input("What is the employee's phone number?")
     positionInput = input("What is the employee's position?")
-    payRateInput = Decimal(input("What is the employee's pay rate? $"))
+    while True:
+        try:
+            payRateInput = Decimal(input("What is the employee's pay rate? $"))
+            if not payRateInput.is_finite() or payRateInput < 0:
+                print("Error: Please enter a valid pay rate.")
+                continue
+            break
+        except InvalidOperation:
+            print("Error: Please enter a valid number.")
     employeeIDCount = employeeCount
 
     newEmployee = Employee(employeeIDCount, firstNameInput, lastNameInput, phoneNumInput, positionInput, payRateInput)
@@ -402,6 +492,7 @@ employeeCount = 1000 #used for employeeID
 customerList = [] #holds customers
 invoiceList = [] #holds invoices
 employeeList = [] #holds employees
+materialList = []
 
 if __name__ == "__main__":
     while True:
@@ -414,9 +505,18 @@ if __name__ == "__main__":
                         addNewCustomer(customerCount)
                         customerCount += 1
                     case 1: # Search for existing customers.
-                        pass
+                        firstNameInput = input("What is the first name of the cutomer you are looking for? ")
+                        lastNameInput = input("What is the last name of the cutomer you are looking for? ")
+                        searchCustomer = searchForCustomer(firstNameInput, lastNameInput, customerList)
                     case 2: #Update customer information.
-                        pass
+                        firstNameUpdateInput = input("What is the first name of the cutomer you are looking for? ")
+                        lastNameUpdateInput = input("What is the last name of the cutomer you are looking for? ")
+                        updateCustomer = searchForCustomer(firstNameUpdateInput, lastNameUpdateInput, customerList)
+                        if updateCustomer.customerID == 0:
+                            print("Error: Customer doesn't exist.")
+                            continue
+                        updateCustomerInfo(updateCustomer)
+
                     case 999:
                         continue
                     case _:
@@ -428,12 +528,25 @@ if __name__ == "__main__":
                         pass
                     case 1: #Calculate labor costs
                         jobEmployeeList = getEmployeeList(employeeList)
-                        totalHours = int(input("How many total hours are estimated for this projected amongst all employees?"))
-                        numHours = totalHours / len(jobEmployeeList)
+                        if not jobEmployeeList:
+                            print("Error: No employee selected.")
+                            continue
+                        while True:
+                            try:
+                                totalHours = int(input("How many total hours are estimated for this project amongst all employees? "))
+                                if totalHours <= 0:
+                                    print("Error: Hours must be positive.")
+                                    continue
+                                break
+                            except ValueError:
+                                print("Error: Please enter a valid number.")
+
+                        numHours = Decimal(totalHours) / Decimal(len(jobEmployeeList))
                         laborCost = calculateLaborCosts(jobEmployeeList, numHours)
                         print(f"Total labor cost: ${laborCost:.2f}")
                     case 2:#calculate material costs
-                        calculateMaterialCosts()
+                        materialCost = calculateMaterialCosts(materialList)
+                        print(f"Total material cost: ${materialCost:.2f}")
                     case 3: #Calculate total project costs
                         pass
                     case 999:
