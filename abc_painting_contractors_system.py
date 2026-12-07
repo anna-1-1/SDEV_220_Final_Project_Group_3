@@ -489,10 +489,12 @@ def manageInvoices():
 #main program loop
 customerCount = 1000 #used for customerID
 employeeCount = 1000 #used for employeeID
+estimateCount = 1000
 customerList = [] #holds customers
 invoiceList = [] #holds invoices
 employeeList = [] #holds employees
 materialList = []
+estimateList = []
 
 if __name__ == "__main__":
     while True:
@@ -516,7 +518,6 @@ if __name__ == "__main__":
                             print("Error: Customer doesn't exist.")
                             continue
                         updateCustomerInfo(updateCustomer)
-
                     case 999:
                         continue
                     case _:
@@ -525,7 +526,54 @@ if __name__ == "__main__":
                 estimateChoice = estimateManagementMenu()
                 match estimateChoice:
                     case 0: #Create painting estimates
-                        pass
+                        print("Which customer is this estimate for?")
+                        for customer in customerList:
+                            print(customer.customerID, ". ", customer.firstName, " ", customer.lastName)
+                        
+                        while True:
+                            try:
+                                customerIDInput = int(input("Which customer ID is the estimate for"))
+                                break
+                            except ValueError:
+                                print("Error: Please enter a valid number.")
+                        jobEmployeeList = getEmployeeList(employeeList)
+                        if not jobEmployeeList:
+                            print("Error: No employee selected.")
+                            continue
+                        while True:
+                            try:
+                                totalHours = int(input("How many total hours are estimated for this project amongst all employees? "))
+                                if totalHours <= 0:
+                                    print("Error: Hours must be positive.")
+                                    continue
+                                break
+                            except ValueError:
+                                print("Error: Please enter a valid number.")
+
+                        numHours = Decimal(totalHours) / Decimal(len(jobEmployeeList))
+                        while True:
+                            try:
+                                taxRateInput = Decimal(input("What is the tax rate for this job? "))
+                                if not taxRateInput.is_finite() or not 0 <= taxRateInput <= 100:
+                                    print("Error: Please enter a valid tax rate.")
+                                    continue
+                                break
+                            except InvalidOperation:
+                                print("Error: Please enter a valid number.")
+
+                        newEstimate = Estimate(estimateCount, customerIDInput,jobEmployeeList, numHours, materialList, taxRateInput)
+                        estimateList.append(newEstimate)
+                        estimateCount += 1
+
+                        print("Here is your Estimate:")
+                        print("Estimate ID: ", newEstimate.estimateID)
+                        print("Customer ID: ", newEstimate.customerID)
+                        print("Estimate Date: ", newEstimate.estimateDate)
+                        print(f"Labor Cost: ${newEstimate.laborCost:.2f}")
+                        print(f"Material Cost: ${newEstimate.materialCost:.2f}")
+                        print(f"Sales Tax: ${newEstimate.salesTax:.2f}")
+                        print(f"Total Cost: ${newEstimate.totalCost:.2f}")
+
                     case 1: #Calculate labor costs
                         jobEmployeeList = getEmployeeList(employeeList)
                         if not jobEmployeeList:
@@ -548,7 +596,47 @@ if __name__ == "__main__":
                         materialCost = calculateMaterialCosts(materialList)
                         print(f"Total material cost: ${materialCost:.2f}")
                     case 3: #Calculate total project costs
-                        pass
+                        print("Which customer is this estimate for?")
+                        for customer in customerList:
+                            print(customer.customerID, ". ", customer.firstName, " ", customer.lastName)
+                        while True:
+                            try:
+                                customerIDInput = int(input("Which customer ID is the estimate for"))
+                                break
+                            except ValueError:
+                                print("Error: Please enter a valid number.")
+                        jobEmployeeList = getEmployeeList(employeeList)
+                        if not jobEmployeeList:
+                            print("Error: No employee selected.")
+                            continue
+                        while True:
+                            try:
+                                totalHours = int(input("How many total hours are estimated for this project amongst all employees? "))
+                                if totalHours <= 0:
+                                    print("Error: Hours must be positive.")
+                                    continue
+                                break
+                            except ValueError:
+                                print("Error: Please enter a valid number.")
+
+                        numHours = Decimal(totalHours) / Decimal(len(jobEmployeeList))
+                        while True:
+                            try:
+                                taxRateInput = Decimal(input("What is the tax rate for this job? "))
+
+                                if not taxRateInput.is_finite() or not 0 <= taxRateInput <= 100:
+                                    print("Error: Please enter a valid tax rate.")
+                                    continue
+
+                                break
+
+                            except InvalidOperation:
+                                print("Error: Please enter a valid number.")
+                        newEstimate = Estimate(estimateCount, customerIDInput,jobEmployeeList, numHours, materialList, taxRateInput)
+                        estimateList.append(newEstimate)
+                        estimateCount += 1
+
+                        print(f"Total cost of project is estimated to be: ${newEstimate.totalCost:.2f}")
                     case 999:
                         continue
                     case _:
