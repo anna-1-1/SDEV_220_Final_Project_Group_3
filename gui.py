@@ -33,14 +33,14 @@ with redirect_stdout(io.StringIO()):
 
 # GUI collections
 scheduledJobs = []
-trackedMaterials = []
+trackedMaterials = system.materialList
 
 
 # Employees assigned to the current estimate
 estimateEmployees = []
 
 # Estimates created through the GUI
-createdEstimates = []
+createdEstimates = system.estimateList
 
 # Main application window
 root = tk.Tk()
@@ -1796,12 +1796,23 @@ def showEstimates():
 
     ttk.Label(
         costFrame,
-        text="Project Hours:"
+        text="Total Employee Hours:"
     ).grid(row=0, column=0, padx=5, pady=5)
 
     hoursEntry = ttk.Entry(costFrame, width=15)
     hoursEntry.grid(row=0, column=1, padx=5, pady=5)
-
+    ttk.Label(
+        costFrame,
+        text="Combined working hours for all assigned employees.",
+        foreground="#64748B",
+        wraplength=250
+    ).grid(
+        row=0,
+        column=2,
+        padx=10,
+        pady=5,
+        sticky="w"
+    )
     ttk.Label(
         costFrame,
         text="Sales Tax Rate (%):"
@@ -2106,11 +2117,18 @@ def showEstimates():
                 "Assign at least one employee."
             )
 
-        hours = Decimal(hoursEntry.get().strip())
-        taxRate = Decimal(taxEntry.get())
+        totalHours = Decimal(
+            hoursEntry.get().strip()
+        )
 
-        if not hours.is_finite() or hours <= 0:
-            raise ValueError("Invalid project hours.")
+        taxRate = Decimal(
+            taxEntry.get().strip()
+        )
+
+        if not totalHours.is_finite() or totalHours <= 0:
+            raise ValueError(
+                "Total employee hours must be positive."
+            )
 
         if not taxRate.is_finite():
             raise ValueError("Invalid tax rate.")
@@ -2120,16 +2138,32 @@ def showEstimates():
                 "Tax rate must be between 0 and 100."
             )
 
+        numHours = (
+            totalHours / Decimal(len(estimateEmployees))
+        )
+
+        estimateID = max(
+            system.estimateCount,
+            max(
+                (
+                    estimate.estimateID + 1
+                    for estimate in system.estimateList
+                ),
+                default=1000
+            )
+        )
+
         estimate = system.Estimate(
-            3000 + len(createdEstimates),
+            estimateID,
             customer.customerID,
             list(estimateEmployees),
-            hours,
+            numHours,
             list(selectedMaterials),
             taxRate
         )
 
         return estimate
+
 
     # Display calculated costs
     def displayCosts(estimate):
@@ -2195,7 +2229,13 @@ def showEstimates():
         try:
             estimate = buildEstimate()
 
-            createdEstimates.append(estimate)
+            # Save to the shared estimate collection
+            system.estimateList.append(estimate)
+
+            # Update the shared estimate counter
+            system.estimateCount = (
+                estimate.estimateID + 1
+            )
 
             displayCosts(estimate)
             refreshEstimates()
@@ -2213,6 +2253,7 @@ def showEstimates():
             messagebox.showerror(
                 "Estimate Error", str(error)
             )
+
 
     # Employee buttons
     ttk.Button(
