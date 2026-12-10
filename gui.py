@@ -2,6 +2,9 @@ from dbm import error
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import abc_painting_contractors_system as system
+import reports
+import sys
+import demo_data
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import math
 import importlib.util
@@ -33,14 +36,14 @@ with redirect_stdout(io.StringIO()):
 
 # GUI collections
 scheduledJobs = []
-trackedMaterials = []
+trackedMaterials = system.materialList
 
 
 # Employees assigned to the current estimate
 estimateEmployees = []
 
 # Estimates created through the GUI
-createdEstimates = []
+createdEstimates = system.estimateList
 
 # Main application window
 root = tk.Tk()
@@ -577,12 +580,16 @@ def showCustomers():
         fg="#20364E"
     ).pack(pady=20)
 
+    selectedCustomer = None
+
+    # Customer form
     formFrame = ttk.LabelFrame(
         contentFrame,
-        text="Add New Customer",
+        text="Add / Update Customer",
         padding=15
     )
     formFrame.pack(fill="x", padx=20, pady=10)
+    formFrame.columnconfigure(1, weight=1)
 
     fields = [
         "First Name",
@@ -607,74 +614,312 @@ def showCustomers():
         )
 
         entry = ttk.Entry(formFrame, width=40)
+
         entry.grid(
             row=index,
             column=1,
             padx=10,
-            pady=5
+            pady=5,
+            sticky="ew"
         )
 
         entries[field] = entry
 
+    selectedLabel = ttk.Label(
+        formFrame,
+        text="No customer selected"
+    )
 
-    # Add customer
-    def saveCustomer():
-        firstName = entries["First Name"].get().strip()
-        lastName = entries["Last Name"].get().strip()
-        phoneNum = entries["Phone Number"].get().strip()
-        email = entries["Email"].get().strip()
-        address = entries["Address"].get().strip()
+    selectedLabel.grid(
+        row=5,
+        column=0,
+        columnspan=2,
+        pady=5
+    )
 
-        if not all([
-            firstName,
-            lastName,
-            phoneNum,
-            email,
-            address
-        ]):
-            messagebox.showerror(
-                "Error",
+    # Validate customer information
+    def getFormData():
+        data = {
+            field: entries[field].get().strip()
+            for field in fields
+        }
+
+        if not all(data.values()):
+            raise ValueError(
                 "Please complete all fields."
             )
-            return
 
-        if not phoneNum.isdigit():
+        phone = data["Phone Number"]
+
+        allowedCharacters = "0123456789()+- ."
+
+        if (
+            any(
+                character not in allowedCharacters
+                for character in phone
+            )
+            or not any(
+                character.isdigit()
+                for character in phone
+            )
+        ):
+            raise ValueError(
+                "Please enter a valid phone number."
+            )
+
+        email = data["Email"]
+        emailParts = email.split("@")
+
+        if (
+            len(emailParts) != 2
+            or not emailParts[0]
+            or "." not in emailParts[1]
+            or emailParts[1].startswith(".")
+            or emailParts[1].endswith(".")
+            or any(c.isspace() for c in email)
+        ):
+            raise ValueError(
+                "Please enter a valid email address."
+            )
+
+        return data
+
+    # Clear customer form
+    def clearForm():
+        nonlocal selectedCustomer
+
+        selectedCustomer = None
+
+        for entry in entries.values():
+            entry.delete(0, tk.END)
+
+        selectedLabel.config(
+            text="No customer selected"
+        )
+
+        updateButton.config(state="disabled")
+        addButton.config(state="normal")
+
+        for item in customerTable.selection():
+            customerTable.selection_remove(item)
+
+    # Add new customer
+    def saveCustomer():
+        try:
+            data = getFormData()
+
+            customer = system.Customer(
+                system.customerCount,
+                data["First Name"],
+                data["Last Name"],
+                data["Phone Number"],
+                data["Email"],
+                data["Address"]
+            )
+
+            system.customerList.append(customer)
+            system.customerCount += 1
+
+            refreshTable()
+            clearForm()
+
+            messagebox.showinfo(
+                "Success",
+                "Customer added successfully."
+            )
+
+        except ValueError as error:
             messagebox.showerror(
                 "Error",
-                "Please enter a valid phone number."
+                str(error)
+            )
+
+    # Update selected customer
+    def updateCustomer():
+        if selectedCustomer is None:
+            messagebox.showwarning(
+                "Warning",
+                "Please select a customer first."
             )
             return
 
-        customer = system.Customer(
-            system.customerCount,
-            firstName,
-            lastName,
-            int(phoneNum),
-            email,
-            address
-        )
+        try:
+            data = getFormData()
 
-        system.customerList.append(customer)
-        system.customerCount += 1
+            selectedCustomer.firstName = data["First Name"]
+            selectedCustomer.lastName = data["Last Name"]
+            selectedCustomer.phoneNum = data["Phone Number"]
+            selectedCustomer.email = data["Email"]
+            selectedCustomer.address = data["Address"]
 
-        messagebox.showinfo(
-            "Success",
-            "Customer added successfully."
-        )
+            refreshTable()
+            clearForm()
 
-        showCustomers()
+            messagebox.showinfo(
+                "Success",
+                "Customer updated successfully."
+            )
 
+        except ValueError as error:
+            messagebox.showerror(
+                "Error",
+                str(error)
+            )
 
-    ttk.Button(
-        formFrame,
-        text="Add Customer",
-        command=saveCustomer
-    ).grid(
-        row=5,
-        column=1,
+    # Customer action buttons
+    buttonFrame = ttk.Frame(formFrame)
+
+    buttonFrame.grid(
+        row=6,
+        column=0,
+        columnspan=2,
         pady=10
     )
 
+    addButton = ttk.Button(
+        buttonFrame,
+        text="Add Customer",
+        command=saveCustomer
+    )
+    addButton.pack(side="left", padx=5)
+
+    updateButton = ttk.Button(
+        buttonFrame,
+        text="Update Customer",
+        command=updateCustomer,
+        state="disabled"
+    )
+    updateButton.pack(side="left", padx=5)
+
+    ttk.Button(
+        buttonFrame,
+        text="Clear Form",
+        command=clearForm
+    ).pack(side="left", padx=5)
+
+    # Customer search
+    searchFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Search Customer",
+        padding=10
+    )
+
+    searchFrame.pack(
+        fill="x",
+        padx=20,
+        pady=10
+    )
+
+    searchFrame.columnconfigure(1, weight=1)
+
+    ttk.Label(
+        searchFrame,
+        text="First Name:"
+    ).grid(
+        row=0,
+        column=0,
+        padx=5,
+        pady=5,
+        sticky="w"
+    )
+
+    searchFirstName = ttk.Entry(searchFrame)
+
+    searchFirstName.grid(
+        row=0,
+        column=1,
+        padx=5,
+        pady=5,
+        sticky="ew"
+    )
+
+    ttk.Label(
+        searchFrame,
+        text="Last Name:"
+    ).grid(
+        row=1,
+        column=0,
+        padx=5,
+        pady=5,
+        sticky="w"
+    )
+
+    searchLastName = ttk.Entry(searchFrame)
+
+    searchLastName.grid(
+        row=1,
+        column=1,
+        padx=5,
+        pady=5,
+        sticky="ew"
+    )
+
+    # Search using the existing system function
+    def searchCustomer():
+        firstName = searchFirstName.get().strip()
+        lastName = searchLastName.get().strip()
+
+        if not firstName or not lastName:
+            messagebox.showwarning(
+                "Warning",
+                "Please enter both first and last names."
+            )
+            return
+
+        customer = system.searchForCustomer(
+            firstName,
+            lastName,
+            system.customerList
+        )
+
+        clearForm()
+
+        if customer.customerID == 0:
+            refreshTable([])
+
+            messagebox.showinfo(
+                "Search Result",
+                "Customer not found."
+            )
+            return
+
+        # Include all customers with matching names
+        matches = [
+            item for item in system.customerList
+            if item.firstName.lower() == firstName.lower()
+            and item.lastName.lower() == lastName.lower()
+        ]
+
+        refreshTable(matches)
+
+    # Reset search results
+    def clearSearch():
+        searchFirstName.delete(0, tk.END)
+        searchLastName.delete(0, tk.END)
+
+        clearForm()
+        refreshTable()
+
+    searchButtonFrame = ttk.Frame(searchFrame)
+
+    searchButtonFrame.grid(
+        row=2,
+        column=0,
+        columnspan=2,
+        pady=5
+    )
+
+    ttk.Button(
+        searchButtonFrame,
+        text="Search",
+        command=searchCustomer
+    ).pack(side="left", padx=5)
+
+    ttk.Button(
+        searchButtonFrame,
+        text="Show All Customers",
+        command=clearSearch
+    ).pack(side="left", padx=5)
 
     # Customer table
     tableFrame = ttk.LabelFrame(
@@ -682,12 +927,16 @@ def showCustomers():
         text="Customer List",
         padding=10
     )
+
     tableFrame.pack(
         fill="both",
         expand=True,
         padx=20,
         pady=15
     )
+
+    tableFrame.columnconfigure(0, weight=1)
+    tableFrame.rowconfigure(0, weight=1)
 
     columns = (
         "ID",
@@ -701,47 +950,157 @@ def showCustomers():
     customerTable = ttk.Treeview(
         tableFrame,
         columns=columns,
-        show="headings"
+        show="headings",
+        selectmode="browse",
+        height=10
     )
 
     for column in columns:
-        customerTable.heading(column, text=column)
-        customerTable.column(column, width=100)
+        customerTable.heading(
+            column,
+            text=column
+        )
 
-    customerTable.column("ID", width=55)
-    customerTable.column("Email", width=150)
-    customerTable.column("Address", width=150)
+        customerTable.column(
+            column,
+            width=110
+        )
 
-    scrollbar = ttk.Scrollbar(
+    customerTable.column("ID", width=60)
+    customerTable.column("Phone", width=130)
+    customerTable.column("Email", width=180)
+    customerTable.column("Address", width=200)
+
+    verticalScrollbar = ttk.Scrollbar(
         tableFrame,
         orient="vertical",
         command=customerTable.yview
     )
 
+    horizontalScrollbar = ttk.Scrollbar(
+        tableFrame,
+        orient="horizontal",
+        command=customerTable.xview
+    )
+
     customerTable.configure(
-        yscrollcommand=scrollbar.set
+        yscrollcommand=verticalScrollbar.set,
+        xscrollcommand=horizontalScrollbar.set
     )
 
-    scrollbar.pack(side="right", fill="y")
-
-    customerTable.pack(
-        fill="both",
-        expand=True
+    customerTable.grid(
+        row=0,
+        column=0,
+        sticky="nsew"
     )
 
-    for customer in system.customerList:
-        customerTable.insert(
-            "",
-            "end",
-            values=(
-                customer.customerID,
-                customer.firstName,
-                customer.lastName,
-                customer.phoneNum,
-                customer.email,
-                customer.address
+    verticalScrollbar.grid(
+        row=0,
+        column=1,
+        sticky="ns"
+    )
+
+    horizontalScrollbar.grid(
+        row=1,
+        column=0,
+        sticky="ew"
+    )
+
+    countLabel = ttk.Label(
+        tableFrame,
+        text=""
+    )
+
+    countLabel.grid(
+        row=2,
+        column=0,
+        sticky="w",
+        pady=5
+    )
+
+    # Refresh customer records
+    def refreshTable(customers=None):
+        if customers is None:
+            customers = system.customerList
+
+        for item in customerTable.get_children():
+            customerTable.delete(item)
+
+        for customer in customers:
+            customerTable.insert(
+                "",
+                "end",
+                iid=str(customer.customerID),
+                values=(
+                    customer.customerID,
+                    customer.firstName,
+                    customer.lastName,
+                    customer.phoneNum,
+                    customer.email,
+                    customer.address
+                )
+            )
+
+        countLabel.config(
+            text=(
+                f"Showing {len(customers)} of "
+                f"{len(system.customerList)} customers"
             )
         )
+
+    # Load selected customer into the form
+    def selectCustomer(event=None):
+        nonlocal selectedCustomer
+
+        selection = customerTable.selection()
+
+        if not selection:
+            return
+
+        customerID = int(selection[0])
+
+        selectedCustomer = next(
+            (
+                customer
+                for customer in system.customerList
+                if customer.customerID == customerID
+            ),
+            None
+        )
+
+        if selectedCustomer is None:
+            return
+
+        values = {
+            "First Name": selectedCustomer.firstName,
+            "Last Name": selectedCustomer.lastName,
+            "Phone Number": selectedCustomer.phoneNum,
+            "Email": selectedCustomer.email,
+            "Address": selectedCustomer.address
+        }
+
+        for field, value in values.items():
+            entries[field].delete(0, tk.END)
+            entries[field].insert(0, str(value))
+
+        selectedLabel.config(
+            text=(
+                f"Editing Customer ID: "
+                f"{selectedCustomer.customerID}"
+            )
+        )
+
+        updateButton.config(state="normal")
+        addButton.config(state="disabled")
+
+    customerTable.bind(
+        "<<TreeviewSelect>>",
+        selectCustomer
+    )
+
+    refreshTable()
+    updateContentSize()
+
 
 
 # Invoice Generation page
@@ -959,11 +1318,13 @@ def showInvoices():
         "Status"
     )
 
+    invoiceTableContainer = ttk.Frame(tableFrame)
+
     invoiceTable = ttk.Treeview(
-        tableFrame,
+        invoiceTableContainer,
         columns=columns,
         show="headings",
-        height=5
+        height=10
     )
 
     for column in columns:
@@ -1094,11 +1455,54 @@ def showInvoices():
         pady=10
     )
 
-    invoiceTable.pack(
+
+    # Invoice table container
+    invoiceTableContainer.pack(
         side="top",
         fill="both",
         expand=True
     )
+
+    # Vertical scrollbar
+    invoiceVerticalScrollbar = ttk.Scrollbar(
+        invoiceTableContainer,
+        orient="vertical",
+        command=invoiceTable.yview
+    )
+
+    # Horizontal scrollbar
+    invoiceHorizontalScrollbar = ttk.Scrollbar(
+        invoiceTableContainer,
+        orient="horizontal",
+        command=invoiceTable.xview
+    )
+
+    invoiceTable.configure(
+        yscrollcommand=invoiceVerticalScrollbar.set,
+        xscrollcommand=invoiceHorizontalScrollbar.set
+    )
+
+    invoiceTable.grid(
+        row=0,
+        column=0,
+        sticky="nsew"
+    )
+
+    invoiceVerticalScrollbar.grid(
+        row=0,
+        column=1,
+        sticky="ns"
+    )
+
+    invoiceHorizontalScrollbar.grid(
+        row=1,
+        column=0,
+        sticky="ew"
+    )
+
+    invoiceTableContainer.rowconfigure(0, weight=1)
+    invoiceTableContainer.columnconfigure(0, weight=1)
+
 
     ttk.Label(
         paymentFrame,
@@ -1353,11 +1757,13 @@ def showEstimates():
     )
     employeeBox.pack(fill="x", pady=5)
 
+    employeeTableContainer = ttk.Frame(assignedFrame)
+
     employeeTable = ttk.Treeview(
-        assignedFrame,
+        employeeTableContainer,
         columns=("ID", "Name", "Position", "Rate"),
         show="headings",
-        height=4,
+        height=5,
         selectmode="browse"
     )
 
@@ -1367,7 +1773,40 @@ def showEstimates():
             column, width=120, anchor="center"
         )
 
-    employeeTable.pack(fill="x", pady=5)
+
+    employeeTableContainer.pack(fill="x", pady=5)
+
+    employeeVerticalScrollbar = ttk.Scrollbar(
+        employeeTableContainer,
+        orient="vertical",
+        command=employeeTable.yview
+    )
+
+    employeeHorizontalScrollbar = ttk.Scrollbar(
+        employeeTableContainer,
+        orient="horizontal",
+        command=employeeTable.xview
+    )
+
+    employeeTable.configure(
+        yscrollcommand=employeeVerticalScrollbar.set,
+        xscrollcommand=employeeHorizontalScrollbar.set
+    )
+
+    employeeTable.grid(
+        row=0, column=0, sticky="nsew"
+    )
+
+    employeeVerticalScrollbar.grid(
+        row=0, column=1, sticky="ns"
+    )
+
+    employeeHorizontalScrollbar.grid(
+        row=1, column=0, sticky="ew"
+    )
+
+    employeeTableContainer.rowconfigure(0, weight=1)
+    employeeTableContainer.columnconfigure(0, weight=1)
 
     # Material selection
     materialFrame = ttk.LabelFrame(
@@ -1411,11 +1850,13 @@ def showEstimates():
 
     materialFrame.columnconfigure(1, weight=1)
 
+    requiredMaterialTableContainer = ttk.Frame(materialFrame)
+
     materialTable = ttk.Treeview(
-        materialFrame,
+        requiredMaterialTableContainer,
         columns=("Name", "Quantity", "Cost", "Total"),
         show="headings",
-        height=4,
+        height=5,
         selectmode="browse"
     )
 
@@ -1425,10 +1866,47 @@ def showEstimates():
             column, width=120, anchor="center"
         )
 
-    materialTable.grid(
-        row=3, column=0, columnspan=3,
-        sticky="ew", pady=5
+
+    requiredMaterialTableContainer.grid(
+        row=3,
+        column=0,
+        columnspan=3,
+        sticky="ew",
+        pady=5
     )
+
+    requiredMaterialVerticalScrollbar = ttk.Scrollbar(
+        requiredMaterialTableContainer,
+        orient="vertical",
+        command=materialTable.yview
+    )
+
+    requiredMaterialHorizontalScrollbar = ttk.Scrollbar(
+        requiredMaterialTableContainer,
+        orient="horizontal",
+        command=materialTable.xview
+    )
+
+    materialTable.configure(
+        yscrollcommand=requiredMaterialVerticalScrollbar.set,
+        xscrollcommand=requiredMaterialHorizontalScrollbar.set
+    )
+
+    materialTable.grid(
+        row=0, column=0, sticky="nsew"
+    )
+
+    requiredMaterialVerticalScrollbar.grid(
+        row=0, column=1, sticky="ns"
+    )
+
+    requiredMaterialHorizontalScrollbar.grid(
+        row=1, column=0, sticky="ew"
+    )
+
+    requiredMaterialTableContainer.rowconfigure(0, weight=1)
+    requiredMaterialTableContainer.columnconfigure(0, weight=1)
+
 
     # Project cost calculation
     costFrame = ttk.LabelFrame(
@@ -1440,12 +1918,23 @@ def showEstimates():
 
     ttk.Label(
         costFrame,
-        text="Project Hours:"
+        text="Total Employee Hours:"
     ).grid(row=0, column=0, padx=5, pady=5)
 
     hoursEntry = ttk.Entry(costFrame, width=15)
     hoursEntry.grid(row=0, column=1, padx=5, pady=5)
-
+    ttk.Label(
+        costFrame,
+        text="Combined working hours for all assigned employees.",
+        foreground="#64748B",
+        wraplength=250
+    ).grid(
+        row=0,
+        column=2,
+        padx=10,
+        pady=5,
+        sticky="w"
+    )
     ttk.Label(
         costFrame,
         text="Sales Tax Rate (%):"
@@ -1500,11 +1989,13 @@ def showEstimates():
         "Labor", "Materials", "Tax", "Total"
     )
 
+    estimateTableContainer = ttk.Frame(savedFrame)
+
     estimateTable = ttk.Treeview(
-        savedFrame,
+        estimateTableContainer,
         columns=estimateColumns,
         show="headings",
-        height=5
+        height=10
     )
 
     for column in estimateColumns:
@@ -1513,7 +2004,44 @@ def showEstimates():
             column, width=100, anchor="center"
         )
 
-    estimateTable.pack(fill="x")
+
+    estimateTableContainer.pack(
+        fill="both",
+        expand=True
+    )
+
+    estimateVerticalScrollbar = ttk.Scrollbar(
+        estimateTableContainer,
+        orient="vertical",
+        command=estimateTable.yview
+    )
+
+    estimateHorizontalScrollbar = ttk.Scrollbar(
+        estimateTableContainer,
+        orient="horizontal",
+        command=estimateTable.xview
+    )
+
+    estimateTable.configure(
+        yscrollcommand=estimateVerticalScrollbar.set,
+        xscrollcommand=estimateHorizontalScrollbar.set
+    )
+
+    estimateTable.grid(
+        row=0, column=0, sticky="nsew"
+    )
+
+    estimateVerticalScrollbar.grid(
+        row=0, column=1, sticky="ns"
+    )
+
+    estimateHorizontalScrollbar.grid(
+        row=1, column=0, sticky="ew"
+    )
+
+    estimateTableContainer.rowconfigure(0, weight=1)
+    estimateTableContainer.columnconfigure(0, weight=1)
+
 
     # Reset calculated results
     def resetResults(event=None):
@@ -1750,11 +2278,18 @@ def showEstimates():
                 "Assign at least one employee."
             )
 
-        hours = Decimal(hoursEntry.get().strip())
-        taxRate = Decimal(taxEntry.get())
+        totalHours = Decimal(
+            hoursEntry.get().strip()
+        )
 
-        if not hours.is_finite() or hours <= 0:
-            raise ValueError("Invalid project hours.")
+        taxRate = Decimal(
+            taxEntry.get().strip()
+        )
+
+        if not totalHours.is_finite() or totalHours <= 0:
+            raise ValueError(
+                "Total employee hours must be positive."
+            )
 
         if not taxRate.is_finite():
             raise ValueError("Invalid tax rate.")
@@ -1764,16 +2299,32 @@ def showEstimates():
                 "Tax rate must be between 0 and 100."
             )
 
+        numHours = (
+            totalHours / Decimal(len(estimateEmployees))
+        )
+
+        estimateID = max(
+            system.estimateCount,
+            max(
+                (
+                    estimate.estimateID + 1
+                    for estimate in system.estimateList
+                ),
+                default=1000
+            )
+        )
+
         estimate = system.Estimate(
-            3000 + len(createdEstimates),
+            estimateID,
             customer.customerID,
             list(estimateEmployees),
-            hours,
+            numHours,
             list(selectedMaterials),
             taxRate
         )
 
         return estimate
+
 
     # Display calculated costs
     def displayCosts(estimate):
@@ -1839,7 +2390,13 @@ def showEstimates():
         try:
             estimate = buildEstimate()
 
-            createdEstimates.append(estimate)
+            # Save to the shared estimate collection
+            system.estimateList.append(estimate)
+
+            # Update the shared estimate counter
+            system.estimateCount = (
+                estimate.estimateID + 1
+            )
 
             displayCosts(estimate)
             refreshEstimates()
@@ -1857,6 +2414,7 @@ def showEstimates():
             messagebox.showerror(
                 "Estimate Error", str(error)
             )
+
 
     # Employee buttons
     ttk.Button(
@@ -2002,19 +2560,7 @@ def showJobs():
 
         entries[field] = entry
 
-    ttk.Label(
-        formFrame,
-        text="Unit Cost ($):"
-    ).grid(row=2, column=0, sticky="w", pady=5)
-
-    costEntry = ttk.Entry(formFrame, width=35)
-
-    costEntry.grid(
-        row=2, column=1, sticky="ew",
-        padx=10, pady=5
-    )
-
-    formFrame.columnconfigure(1, weight=1)
+        formFrame.columnconfigure(1, weight=1)
 
     def nextJobID():
         return max(
@@ -2083,16 +2629,35 @@ def showJobs():
         textvariable=jobCount
     ).pack(side="bottom", anchor="w", pady=5)
 
+
+    # Horizontal scrollbar
+    jobHorizontalScrollbar = ttk.Scrollbar(
+        tableFrame,
+        orient="horizontal",
+        command=jobTable.xview
+    )
+
+    jobHorizontalScrollbar.pack(
+        side="bottom",
+        fill="x"
+    )
+
+    # Vertical scrollbar
     jobScrollbar = ttk.Scrollbar(
         tableFrame,
         orient="vertical",
         command=jobTable.yview
     )
 
-    jobScrollbar.pack(side="right", fill="y")
+    jobScrollbar.pack(
+        side="right",
+        fill="y"
+    )
 
+    # Connect both scrollbars
     jobTable.configure(
-        yscrollcommand=jobScrollbar.set
+        yscrollcommand=jobScrollbar.set,
+        xscrollcommand=jobHorizontalScrollbar.set
     )
 
     jobTable.pack(
@@ -2100,6 +2665,7 @@ def showJobs():
         fill="both",
         expand=True
     )
+
 
     def refreshJobTable():
         for item in jobTable.get_children():
@@ -2367,15 +2933,35 @@ def showMaterials():
         textvariable=inventoryCount
     ).pack(side="bottom", anchor="w", pady=5)
 
+
+    # Horizontal scrollbar
+    materialHorizontalScrollbar = ttk.Scrollbar(
+        tableFrame,
+        orient="horizontal",
+        command=materialTable.xview
+    )
+
+    materialHorizontalScrollbar.pack(
+        side="bottom",
+        fill="x"
+    )
+
+    # Vertical scrollbar
     materialScrollbar = ttk.Scrollbar(
         tableFrame,
         orient="vertical",
         command=materialTable.yview
     )
-    materialScrollbar.pack(side="right", fill="y")
 
+    materialScrollbar.pack(
+        side="right",
+        fill="y"
+    )
+
+    # Connect both scrollbars
     materialTable.configure(
-        yscrollcommand=materialScrollbar.set
+        yscrollcommand=materialScrollbar.set,
+        xscrollcommand=materialHorizontalScrollbar.set
     )
 
     materialTable.pack(
@@ -2383,6 +2969,7 @@ def showMaterials():
         fill="both",
         expand=True
     )
+
 
     def refreshMaterialTable():
         for item in materialTable.get_children():
@@ -2552,6 +3139,1107 @@ def showMaterials():
     updateContentSize()
 
 
+# Reports page
+def showReports():
+    clearContent()
+
+    tk.Label(
+        contentFrame,
+        text="Generate Reports",
+        font=("Arial", 22, "bold"),
+        bg="#F4F6F9",
+        fg="#20364E"
+    ).pack(pady=(20, 5))
+
+    tk.Label(
+        contentFrame,
+        text="Business Performance and Project Reports",
+        font=("Arial", 12),
+        bg="#F4F6F9",
+        fg="#526477"
+    ).pack(pady=(0, 15))
+
+    # Create report tabs
+    reportNotebook = ttk.Notebook(contentFrame)
+
+    reportNotebook.pack(
+        fill="both",
+        expand=True,
+        padx=20,
+        pady=10
+    )
+
+    completedFrame = ttk.Frame(
+        reportNotebook,
+        padding=15
+    )
+
+    upcomingFrame = ttk.Frame(
+        reportNotebook,
+        padding=15
+    )
+
+    revenueFrame = ttk.Frame(
+        reportNotebook,
+        padding=15
+    )
+
+    profitabilityFrame = ttk.Frame(
+        reportNotebook,
+        padding=15
+    )
+
+    reportNotebook.add(
+        completedFrame,
+        text="Completed Jobs"
+    )
+
+    reportNotebook.add(
+        upcomingFrame,
+        text="Upcoming Jobs"
+    )
+
+    reportNotebook.add(
+        revenueFrame,
+        text="Monthly Revenue"
+    )
+
+    reportNotebook.add(
+        profitabilityFrame,
+        text="Project Profitability"
+    )
+
+    # Create a reusable job report table
+    def createJobReport(parent, title, description, reportFunction):
+
+        ttk.Label(
+            parent,
+            text=title,
+            font=("Arial", 16, "bold")
+        ).pack(pady=(5, 10))
+
+        ttk.Label(
+            parent,
+            text=description,
+            wraplength=650,
+            justify="left"
+        ).pack(pady=(0, 15))
+
+        # Report summary
+        summaryLabel = ttk.Label(
+            parent,
+            text="Total Jobs: 0",
+            font=("Arial", 12, "bold")
+        )
+
+        summaryLabel.pack(
+            anchor="w",
+            pady=5
+        )
+
+        # Job report table
+        tableFrame = ttk.Frame(parent)
+
+        tableFrame.pack(
+            fill="both",
+            expand=True,
+            pady=10
+        )
+
+        tableFrame.columnconfigure(0, weight=1)
+        tableFrame.rowconfigure(0, weight=1)
+
+        columns = (
+            "Job ID",
+            "Project Name",
+            "Painter",
+            "Start Date",
+            "Completion Date",
+            "Status"
+        )
+
+        reportTable = ttk.Treeview(
+            tableFrame,
+            columns=columns,
+            show="headings",
+            height=12
+        )
+
+        columnWidths = {
+            "Job ID": 65,
+            "Project Name": 160,
+            "Painter": 120,
+            "Start Date": 100,
+            "Completion Date": 120,
+            "Status": 100
+        }
+
+        for column in columns:
+            reportTable.heading(
+                column,
+                text=column
+            )
+
+            reportTable.column(
+                column,
+                width=columnWidths[column],
+                anchor="center"
+            )
+
+        # Vertical scrollbar
+        verticalScrollbar = ttk.Scrollbar(
+            tableFrame,
+            orient="vertical",
+            command=reportTable.yview
+        )
+
+        # Horizontal scrollbar
+        horizontalScrollbar = ttk.Scrollbar(
+            tableFrame,
+            orient="horizontal",
+            command=reportTable.xview
+        )
+
+        reportTable.configure(
+            yscrollcommand=verticalScrollbar.set,
+            xscrollcommand=horizontalScrollbar.set
+        )
+
+        reportTable.grid(
+            row=0,
+            column=0,
+            sticky="nsew"
+        )
+
+        verticalScrollbar.grid(
+            row=0,
+            column=1,
+            sticky="ns"
+        )
+
+        horizontalScrollbar.grid(
+            row=1,
+            column=0,
+            sticky="ew"
+        )
+
+        # Report row colors
+        reportTable.tag_configure(
+            "Completed",
+            background="#E3F3E9",
+            foreground="#27845B"
+        )
+
+        reportTable.tag_configure(
+            "Upcoming",
+            background="#E4EFFA",
+            foreground="#376DA3"
+        )
+
+        emptyLabel = ttk.Label(
+            parent,
+            text=""
+        )
+
+        emptyLabel.pack(pady=5)
+
+        # Refresh report using current application data
+        def refreshReport():
+            for item in reportTable.get_children():
+                reportTable.delete(item)
+
+            try:
+                referenceDate = date.today()
+
+                jobs = reportFunction(
+                    scheduledJobs,
+                    referenceDate
+                )
+
+                for job in jobs:
+                    status = reports.getJobStatus(
+                        job,
+                        referenceDate
+                    )
+
+                    reportTable.insert(
+                        "",
+                        "end",
+                        values=(
+                            job.job_id,
+                            job.project_name,
+                            job.painter,
+                            job.start_date,
+                            job.completion_date,
+                            status
+                        ),
+                        tags=(status,)
+                    )
+
+                summaryLabel.config(
+                    text=f"Total Jobs: {len(jobs)}"
+                )
+
+                if not jobs:
+                    emptyLabel.config(
+                        text="No matching jobs found."
+                    )
+                else:
+                    emptyLabel.config(text="")
+
+            except (ValueError, TypeError) as error:
+                summaryLabel.config(
+                    text="Total Jobs: N/A"
+                )
+
+                emptyLabel.config(
+                    text="Unable to generate report."
+                )
+
+                messagebox.showerror(
+                    "Report Error",
+                    str(error)
+                )
+
+            updateContentSize()
+
+        ttk.Button(
+            parent,
+            text="Refresh Report",
+            command=refreshReport
+        ).pack(pady=10)
+
+        refreshReport()
+
+    # Completed Jobs Report
+    createJobReport(
+        completedFrame,
+        "Completed Jobs Report",
+        "Projects with scheduled completion dates before today. "
+        "Completion is based on scheduling dates.",
+        reports.getCompletedJobs
+    )
+
+    # Upcoming Jobs Report
+    createJobReport(
+        upcomingFrame,
+        "Upcoming Jobs Report",
+        "Projects scheduled to start after today's date.",
+        reports.getUpcomingJobs
+    )
+
+    updateContentSize()
+
+
+    # Monthly Revenue Report
+    ttk.Label(
+        revenueFrame,
+        text="Monthly Revenue Report",
+        font=("Arial", 16, "bold")
+    ).pack(pady=(5, 10))
+
+    ttk.Label(
+        revenueFrame,
+        text=(
+            "View monthly billed revenue, sales tax, "
+            "and invoice payment statistics."
+        ),
+        wraplength=650,
+        justify="left"
+    ).pack(pady=(0, 10))
+
+    # Month and year selection
+    filterFrame = ttk.LabelFrame(
+        revenueFrame,
+        text="Select Reporting Period",
+        padding=10
+    )
+
+    filterFrame.pack(
+        fill="x",
+        pady=10
+    )
+
+    months = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December"
+    ]
+
+    currentDate = date.today()
+
+    ttk.Label(
+        filterFrame,
+        text="Month:"
+    ).grid(
+        row=0,
+        column=0,
+        padx=5,
+        pady=5
+    )
+
+    monthCombo = ttk.Combobox(
+        filterFrame,
+        values=months,
+        state="readonly",
+        width=15
+    )
+
+    monthCombo.grid(
+        row=0,
+        column=1,
+        padx=5,
+        pady=5
+    )
+
+    monthCombo.current(currentDate.month - 1)
+
+    ttk.Label(
+        filterFrame,
+        text="Year:"
+    ).grid(
+        row=0,
+        column=2,
+        padx=5,
+        pady=5
+    )
+
+    yearEntry = ttk.Entry(
+        filterFrame,
+        width=10
+    )
+
+    yearEntry.grid(
+        row=0,
+        column=3,
+        padx=5,
+        pady=5
+    )
+
+    yearEntry.insert(
+        0,
+        str(currentDate.year)
+    )
+
+    # Financial summary cards
+    revenueStatsFrame = ttk.Frame(revenueFrame)
+
+    revenueStatsFrame.pack(
+        fill="x",
+        pady=10
+    )
+
+    for column in range(2):
+        revenueStatsFrame.columnconfigure(
+            column,
+            weight=1
+        )
+
+    revenueLabels = {}
+
+    def createRevenueCard(
+        title,
+        key,
+        color,
+        row,
+        column
+    ):
+        card = tk.Frame(
+            revenueStatsFrame,
+            bg="white",
+            highlightbackground="#DCE2E8",
+            highlightthickness=1
+        )
+
+        card.grid(
+            row=row,
+            column=column,
+            padx=5,
+            pady=5,
+            sticky="nsew"
+        )
+
+        tk.Frame(
+            card,
+            bg=color,
+            height=4
+        ).pack(fill="x")
+
+        tk.Label(
+            card,
+            text=title,
+            font=("Arial", 11),
+            bg="white",
+            fg="#526477"
+        ).pack(pady=(10, 5))
+
+        valueLabel = tk.Label(
+            card,
+            text="0",
+            font=("Arial", 20, "bold"),
+            bg="white",
+            fg=color
+        )
+
+        valueLabel.pack(pady=(0, 10))
+
+        revenueLabels[key] = valueLabel
+
+    createRevenueCard(
+        "Billed Revenue",
+        "billedRevenue",
+        "#27845B",
+        0, 0
+    )
+
+    createRevenueCard(
+        "Total Invoiced",
+        "totalInvoiced",
+        "#20364E",
+        0, 1
+    )
+
+    createRevenueCard(
+        "Sales Tax",
+        "salesTax",
+        "#376DA3",
+        1, 0
+    )
+
+    createRevenueCard(
+        "Total Invoices",
+        "totalInvoices",
+        "#20364E",
+        1, 1
+    )
+
+    # Payment status breakdown
+    paymentFrame = ttk.LabelFrame(
+        revenueFrame,
+        text="Invoice Payment Breakdown",
+        padding=10
+    )
+
+    paymentFrame.pack(
+        fill="both",
+        expand=True,
+        pady=10
+    )
+
+    paymentColumns = (
+        "Payment Status",
+        "Invoice Count",
+        "Invoice Total"
+    )
+
+    paymentTable = ttk.Treeview(
+        paymentFrame,
+        columns=paymentColumns,
+        show="headings",
+        height=4
+    )
+
+    for column in paymentColumns:
+        paymentTable.heading(
+            column,
+            text=column
+        )
+
+        paymentTable.column(
+            column,
+            width=160,
+            anchor="center"
+        )
+
+    paymentTable.pack(
+        fill="both",
+        expand=True
+    )
+
+    paymentTable.tag_configure(
+        "Paid",
+        background="#E3F3E9",
+        foreground="#27845B"
+    )
+
+    paymentTable.tag_configure(
+        "Unpaid",
+        background="#FBE7E7",
+        foreground="#A94442"
+    )
+
+    paymentTable.tag_configure(
+        "Partially Paid",
+        background="#FFF1D6",
+        foreground="#B7791F"
+    )
+
+    revenuePeriodLabel = ttk.Label(
+        revenueFrame,
+        text="",
+        font=("Arial", 11, "bold")
+    )
+
+    revenuePeriodLabel.pack(pady=5)
+
+    # Explain report limitations
+    ttk.Label(
+        revenueFrame,
+        text=(
+            "Note: Revenue is grouped by invoice date. "
+            "Billed revenue excludes sales tax. "
+            "Payment status totals represent full invoice "
+            "values, not actual monthly cash receipts. "
+            "Partial payment amounts are not tracked."
+        ),
+        wraplength=650,
+        justify="left"
+    ).pack(pady=10)
+
+    # Generate monthly revenue report
+    def refreshRevenueReport():
+        try:
+            year = int(yearEntry.get().strip())
+            month = monthCombo.current() + 1
+
+            report = reports.getMonthlyRevenue(
+                system.invoiceList,
+                year,
+                month
+            )
+
+            for key, label in revenueLabels.items():
+                value = report[key]
+
+                if key == "totalInvoices":
+                    label.config(text=str(value))
+                else:
+                    label.config(
+                        text=f"${value:,.2f}"
+                    )
+
+            for item in paymentTable.get_children():
+                paymentTable.delete(item)
+
+            paymentRows = [
+                (
+                    "Paid",
+                    report["paidInvoices"],
+                    report["paidAmount"]
+                ),
+                (
+                    "Unpaid",
+                    report["unpaidInvoices"],
+                    report["unpaidAmount"]
+                ),
+                (
+                    "Partially Paid",
+                    report["partiallyPaidInvoices"],
+                    report["partiallyPaidAmount"]
+                )
+            ]
+
+            for status, count, amount in paymentRows:
+                paymentTable.insert(
+                    "",
+                    "end",
+                    values=(
+                        status,
+                        count,
+                        f"${amount:,.2f}"
+                    ),
+                    tags=(status,)
+                )
+
+            revenuePeriodLabel.config(
+                text=(
+                    f"Reporting Period: "
+                    f"{months[month - 1]} {year}"
+                )
+            )
+
+            updateContentSize()
+
+        except (
+            ValueError,
+            TypeError,
+            InvalidOperation
+        ) as error:
+            messagebox.showerror(
+                "Report Error",
+                str(error)
+            )
+
+    ttk.Button(
+        filterFrame,
+        text="Generate Report",
+        command=refreshRevenueReport
+    ).grid(
+        row=0,
+        column=4,
+        padx=10,
+        pady=5
+    )
+
+    refreshRevenueReport()
+
+
+    # Project Profitability Report
+    ttk.Label(
+        profitabilityFrame,
+        text="Estimated Project Profitability",
+        font=("Arial", 16, "bold")
+    ).pack(pady=(5, 10))
+
+    ttk.Label(
+        profitabilityFrame,
+        text=(
+            "Compare billed revenue with estimated "
+            "labor and material costs."
+        ),
+        wraplength=650,
+        justify="left"
+    ).pack(pady=(0, 10))
+
+    # Project selection
+    profitFilterFrame = ttk.LabelFrame(
+        profitabilityFrame,
+        text="Select Project Records",
+        padding=15
+    )
+
+    profitFilterFrame.pack(
+        fill="x",
+        pady=10
+    )
+
+    profitFilterFrame.columnconfigure(
+        1,
+        weight=1
+    )
+
+    customerMap = {
+        (
+            f"{customer.customerID} - "
+            f"{customer.firstName} {customer.lastName}"
+        ): customer
+        for customer in system.customerList
+    }
+
+    invoiceMap = {}
+    estimateMap = {}
+
+    # Customer selection
+    ttk.Label(
+        profitFilterFrame,
+        text="Customer:"
+    ).grid(
+        row=0,
+        column=0,
+        padx=5,
+        pady=5,
+        sticky="w"
+    )
+
+    profitCustomerCombo = ttk.Combobox(
+        profitFilterFrame,
+        values=list(customerMap.keys()),
+        state="readonly",
+        width=45
+    )
+
+    profitCustomerCombo.grid(
+        row=0,
+        column=1,
+        padx=5,
+        pady=5,
+        sticky="ew"
+    )
+
+    # Invoice selection
+    ttk.Label(
+        profitFilterFrame,
+        text="Invoice:"
+    ).grid(
+        row=1,
+        column=0,
+        padx=5,
+        pady=5,
+        sticky="w"
+    )
+
+    profitInvoiceCombo = ttk.Combobox(
+        profitFilterFrame,
+        state="readonly",
+        width=45
+    )
+
+    profitInvoiceCombo.grid(
+        row=1,
+        column=1,
+        padx=5,
+        pady=5,
+        sticky="ew"
+    )
+
+    # Estimate selection
+    ttk.Label(
+        profitFilterFrame,
+        text="Estimate:"
+    ).grid(
+        row=2,
+        column=0,
+        padx=5,
+        pady=5,
+        sticky="w"
+    )
+
+    profitEstimateCombo = ttk.Combobox(
+        profitFilterFrame,
+        state="readonly",
+        width=45
+    )
+
+    profitEstimateCombo.grid(
+        row=2,
+        column=1,
+        padx=5,
+        pady=5,
+        sticky="ew"
+    )
+
+    # Profitability summary cards
+    profitStatsFrame = ttk.Frame(
+        profitabilityFrame
+    )
+
+    profitStatsFrame.pack(
+        fill="x",
+        pady=10
+    )
+
+    for column in range(2):
+        profitStatsFrame.columnconfigure(
+            column,
+            weight=1
+        )
+
+    profitLabels = {}
+
+    def createProfitCard(
+        title,
+        key,
+        color,
+        row,
+        column
+    ):
+        card = tk.Frame(
+            profitStatsFrame,
+            bg="white",
+            highlightbackground="#DCE2E8",
+            highlightthickness=1
+        )
+
+        card.grid(
+            row=row,
+            column=column,
+            padx=5,
+            pady=5,
+            sticky="nsew"
+        )
+
+        tk.Frame(
+            card,
+            bg=color,
+            height=4
+        ).pack(fill="x")
+
+        tk.Label(
+            card,
+            text=title,
+            font=("Arial", 11),
+            bg="white",
+            fg="#526477"
+        ).pack(pady=(10, 5))
+
+        valueLabel = tk.Label(
+            card,
+            text="--",
+            font=("Arial", 20, "bold"),
+            bg="white",
+            fg=color
+        )
+
+        valueLabel.pack(pady=(0, 10))
+
+        profitLabels[key] = valueLabel
+
+    createProfitCard(
+        "Billed Revenue",
+        "revenue",
+        "#376DA3",
+        0, 0
+    )
+
+    createProfitCard(
+        "Total Estimated Cost",
+        "totalCost",
+        "#20364E",
+        0, 1
+    )
+
+    createProfitCard(
+        "Labor Cost",
+        "laborCost",
+        "#376DA3",
+        1, 0
+    )
+
+    createProfitCard(
+        "Material Cost",
+        "materialCost",
+        "#B7791F",
+        1, 1
+    )
+
+    createProfitCard(
+        "Estimated Profit",
+        "profit",
+        "#27845B",
+        2, 0
+    )
+
+    createProfitCard(
+        "Profit Margin",
+        "profitMargin",
+        "#27845B",
+        2, 1
+    )
+
+    # Profitability status
+    profitStatusLabel = tk.Label(
+        profitabilityFrame,
+        text="Select project records",
+        font=("Arial", 16, "bold"),
+        fg="#526477"
+    )
+
+    profitStatusLabel.pack(pady=10)
+
+    profitDetailsLabel = ttk.Label(
+        profitabilityFrame,
+        text="",
+        wraplength=650,
+        justify="center"
+    )
+
+    profitDetailsLabel.pack(pady=5)
+
+    # Explain report limitations
+    ttk.Label(
+        profitabilityFrame,
+        text=(
+            "Note: Profitability is estimated using billed "
+            "revenue before sales tax and estimated costs. "
+            "Select an invoice and estimate for the same "
+            "project. Records are not automatically linked "
+            "by Job ID. Actual project expenses and cash "
+            "receipts are not included."
+        ),
+        wraplength=650,
+        justify="left"
+    ).pack(pady=10)
+
+    # Clear previous report results
+    def clearProfitReport(event=None):
+        for label in profitLabels.values():
+            label.config(text="--")
+
+        profitStatusLabel.config(
+            text="Select project records",
+            fg="#526477"
+        )
+
+        profitDetailsLabel.config(text="")
+
+    # Load invoices and estimates for selected customer
+    def loadProfitRecords(event=None):
+        invoiceMap.clear()
+        estimateMap.clear()
+
+        profitInvoiceCombo.set("")
+        profitEstimateCombo.set("")
+
+        clearProfitReport()
+
+        customer = customerMap.get(
+            profitCustomerCombo.get()
+        )
+
+        if customer is not None:
+            for invoice in system.invoiceList:
+                if invoice.customerID == customer.customerID:
+                    label = (
+                        f"Invoice {invoice.invoiceID} | "
+                        f"${invoice.subtotal:,.2f} | "
+                        f"{invoice.paymentStatus}"
+                    )
+
+                    invoiceMap[label] = invoice
+
+            for estimate in system.estimateList:
+                if estimate.customerID == customer.customerID:
+                    label = (
+                        f"Estimate {estimate.estimateID} | "
+                        f"${estimate.totalCost:,.2f}"
+                    )
+
+                    estimateMap[label] = estimate
+
+        profitInvoiceCombo.config(
+            values=list(invoiceMap.keys())
+        )
+
+        profitEstimateCombo.config(
+            values=list(estimateMap.keys())
+        )
+
+        if not invoiceMap or not estimateMap:
+            profitStatusLabel.config(
+                text="No matching invoices or estimates",
+                fg="#B7791F"
+            )
+
+    # Generate profitability report
+    def refreshProfitReport():
+        clearProfitReport()
+
+        invoice = invoiceMap.get(
+            profitInvoiceCombo.get()
+        )
+
+        estimate = estimateMap.get(
+            profitEstimateCombo.get()
+        )
+
+        if invoice is None or estimate is None:
+            messagebox.showwarning(
+                "Missing Information",
+                "Please select a customer, invoice, and estimate."
+            )
+            return
+
+        try:
+            report = reports.getProjectProfitability(
+                invoice,
+                estimate
+            )
+
+            for key, label in profitLabels.items():
+                value = report[key]
+
+                if key == "profitMargin":
+                    if value is None:
+                        label.config(text="N/A")
+                    else:
+                        label.config(
+                            text=f"{value:,.2f}%"
+                        )
+                else:
+                    label.config(
+                        text=f"${value:,.2f}"
+                    )
+
+            status = report["status"]
+
+            statusColors = {
+                "Profitable": "#27845B",
+                "Loss": "#A94442",
+                "Break Even": "#B7791F"
+            }
+
+            color = statusColors[status]
+
+            profitStatusLabel.config(
+                text=status,
+                fg=color
+            )
+
+            profitLabels["profit"].config(
+                fg=color
+            )
+
+            profitLabels["profitMargin"].config(
+                fg=color
+            )
+
+            profitDetailsLabel.config(
+                text=(
+                    f"Customer ID: {report['customerID']} | "
+                    f"Invoice ID: {report['invoiceID']} | "
+                    f"Estimate ID: {report['estimateID']}\n"
+                    f"Payment Status: {report['paymentStatus']}"
+                )
+            )
+
+            updateContentSize()
+
+        except (
+            ValueError,
+            TypeError,
+            InvalidOperation
+        ) as error:
+            messagebox.showerror(
+                "Report Error",
+                str(error)
+            )
+
+    # Selection events
+    profitCustomerCombo.bind(
+        "<<ComboboxSelected>>",
+        loadProfitRecords
+    )
+
+    profitInvoiceCombo.bind(
+        "<<ComboboxSelected>>",
+        clearProfitReport
+    )
+
+    profitEstimateCombo.bind(
+        "<<ComboboxSelected>>",
+        clearProfitReport
+    )
+
+    ttk.Button(
+        profitFilterFrame,
+        text="Calculate Profitability",
+        command=refreshProfitReport
+    ).grid(
+        row=3,
+        column=0,
+        columnspan=2,
+        pady=10
+    )
+
+    if customerMap:
+        profitCustomerCombo.current(0)
+        loadProfitRecords()
+    else:
+        profitStatusLabel.config(
+            text="No customers available",
+            fg="#B7791F"
+        )
+
+    updateContentSize()
 
 # Navigation options
 menuOptions = {
@@ -2561,7 +4249,7 @@ menuOptions = {
     "Job Scheduling": showJobs,
     "Materials Tracking": showMaterials,
     "Invoice Generation": showInvoices,
-    "Generate Reports": lambda: showPage("Generate Reports")
+    "Generate Reports": showReports
 }
 
 
@@ -2599,6 +4287,14 @@ tk.Button(
     pady=15
 )
 
+
+# Load optional demonstration data
+if "--demo" in sys.argv:
+    demo_data.loadDemoData(
+        system,
+        scheduledJobs,
+        jobModule
+    )
 
 # Start application
 showDashboard()
